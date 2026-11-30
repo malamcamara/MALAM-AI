@@ -22,7 +22,7 @@ const TOOLS = [
     title: 'Gerador de Imagens',
     description:
       'Criação visual, pesquisa real e edição criativa com estética futurista e detalhe.',
-    to: '/imagens',
+    to: '/image-generator',
     icon: ImageIcon,
     accent: 'from-fuchsia-500/20 to-purple-500/10 text-purple-300 border-fuchsia-400/30',
   },
@@ -30,7 +30,7 @@ const TOOLS = [
     title: 'Criador de Sites',
     description:
       'Estrutura interfaces modernas e páginas responsivas prontas a publicar com rapidez.',
-    to: '/sites',
+    to: '/website-builder',
     icon: Globe,
     accent: 'from-sky-500/20 to-indigo-500/10 text-sky-300 border-sky-400/30',
   },
@@ -38,7 +38,7 @@ const TOOLS = [
     title: 'Ferramentas de Texto',
     description:
       'Reescrita, síntese, estruturação de ideias e refinação de linguagem em segundos.',
-    to: '/texto',
+    to: '/text-tools',
     icon: FileText,
     accent: 'from-violet-500/20 to-blue-500/10 text-violet-300 border-violet-400/30',
   },
