@@ -524,4 +524,6 @@ app.post('/api/contact', aiLimiter, (req, res) => {
   });
 });
 
-app
+app.listen(PORT, () => {
+  console.log(`MALAM AI Server ativo em http://localhost:${PORT}`);
+});
