@@ -9,6 +9,7 @@ import {
   History,
   ImagePlus,
   Loader2,
+  Menu,
   Mic,
   Moon,
   Plus,
@@ -197,6 +198,7 @@ export default function ChatAI() {
     if (typeof window === 'undefined') return 'light';
     return localStorage.getItem('malam-theme') || 'light';
   });
+  const [drawerOpen, setDrawerOpen] = useState(false);
   const [activeNav, setActiveNav] = useState('chat');
   const [messages, setMessages] = useState([
     {
@@ -563,6 +565,7 @@ export default function ChatAI() {
 
     setError('');
     setActiveNav('chat');
+    setDrawerOpen(false);
     const currentImage = attachedImage;
     const lastImageMsg = [...messages]
       .reverse()
@@ -656,6 +659,7 @@ export default function ChatAI() {
     }
     stopStreamTracks();
     setActiveNav('chat');
+    setDrawerOpen(false);
     setRecording(false);
     setTranscribing(false);
     setGeneratingImage(false);
@@ -674,14 +678,16 @@ export default function ChatAI() {
 
   function handleOpenImageMode() {
     setActiveNav('image');
+    setDrawerOpen(false);
     if (!input.trim()) {
       setInput('gera uma imagem realista de ');
     }
-    setTimeout(() => inputRef.current?.focus(), 50);
+    setTimeout(() => inputRef.current?.focus(), 60);
   }
 
   function handleLoadHistory(item) {
     setActiveNav('chat');
+    setDrawerOpen(false);
     setChatDocId(item.id);
     setMessages(
       item.messages?.length
@@ -699,37 +705,27 @@ export default function ChatAI() {
   const busy = loading || transcribing || generatingImage;
   const canSend = !busy && !recording && Boolean(input.trim() || attachedImage);
 
-  return (
-    <div
-      className={`mx-auto flex min-h-[calc(100dvh-110px)] max-w-6xl flex-col gap-4 px-4 py-4 md:h-[calc(100dvh-110px)] md:flex-row sm:px-6 ${
-        isLight ? 'text-slate-900' : 'text-white'
-      }`}
-    >
-      <aside
-        className={`flex w-full shrink-0 flex-col justify-between rounded-3xl border p-4 shadow-lg md:w-72 ${
-          isLight
-            ? 'border-indigo-100 bg-white/95 shadow-indigo-500/5'
-            : 'border-purple-500/25 bg-[#0D0E1A]/95 shadow-black/40'
-        }`}
-      >
-        <div className="space-y-4">
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <span className="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-gradient-to-tr from-fuchsia-600 via-violet-600 to-cyan-500 text-white shadow-sm">
-                <Sparkles className="h-4 w-4" />
-              </span>
-              <div>
-                <p className="text-sm font-extrabold tracking-tight">MALAM AI</p>
-                <p
-                  className={`text-[11px] font-medium ${
-                    isLight ? 'text-violet-600' : 'text-cyan-300'
-                  }`}
-                >
-                  Estúdio Multimodal
-                </p>
-              </div>
+  const sidebarContent = (
+    <div className="flex h-full flex-col justify-between">
+      <div className="space-y-4">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <span className="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-gradient-to-tr from-fuchsia-600 via-violet-600 to-cyan-500 text-white shadow-sm">
+              <Sparkles className="h-4 w-4" />
+            </span>
+            <div>
+              <p className="text-sm font-extrabold tracking-tight">MALAM AI</p>
+              <p
+                className={`text-[11px] font-medium ${
+                  isLight ? 'text-violet-600' : 'text-cyan-300'
+                }`}
+              >
+                Estúdio Multimodal
+              </p>
             </div>
+          </div>
 
+          <div className="flex items-center gap-1.5">
             <button
               type="button"
               onClick={handleNewChat}
@@ -743,220 +739,305 @@ export default function ChatAI() {
               <Plus className="h-3.5 w-3.5" />
               <span>Novo</span>
             </button>
-          </div>
-
-          <nav className="space-y-1.5">
             <button
               type="button"
-              onClick={() => setActiveNav('chat')}
-              className={`flex w-full items-center gap-2.5 rounded-2xl px-3.5 py-2.5 text-left text-xs font-semibold transition ${
-                activeNav === 'chat'
-                  ? isLight
-                    ? 'bg-gradient-to-r from-violet-600/12 via-fuchsia-500/12 to-cyan-500/12 text-violet-700 ring-1 ring-violet-500/30'
-                    : 'bg-purple-600/25 text-cyan-200 ring-1 ring-cyan-400/30'
-                  : isLight
-                  ? 'text-slate-600 hover:bg-slate-100'
-                  : 'text-slate-300 hover:bg-slate-800/70'
+              onClick={() => setDrawerOpen(false)}
+              title="Fechar menu"
+              className={`inline-flex h-8 w-8 items-center justify-center rounded-xl border md:hidden ${
+                isLight
+                  ? 'border-slate-200 bg-slate-50 text-slate-700'
+                  : 'border-slate-700 bg-slate-800 text-slate-200'
               }`}
             >
-              <Sparkles className="h-4 w-4 text-violet-500" />
-              <span>Chat IA</span>
+              <X className="h-4 w-4" />
             </button>
-
-            <button
-              type="button"
-              onClick={handleOpenImageMode}
-              className={`flex w-full items-center gap-2.5 rounded-2xl px-3.5 py-2.5 text-left text-xs font-semibold transition ${
-                activeNav === 'image'
-                  ? isLight
-                    ? 'bg-gradient-to-r from-fuchsia-600/12 to-amber-500/12 text-fuchsia-700 ring-1 ring-fuchsia-500/30'
-                    : 'bg-fuchsia-600/25 text-fuchsia-200 ring-1 ring-fuchsia-400/30'
-                  : isLight
-                  ? 'text-slate-600 hover:bg-slate-100'
-                  : 'text-slate-300 hover:bg-slate-800/70'
-              }`}
-            >
-              <Wand2 className="h-4 w-4 text-fuchsia-500" />
-              <span>Gerar Imagem</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() =>
-                setActiveNav((prev) => (prev === 'library' ? 'chat' : 'library'))
-              }
-              className={`flex w-full items-center justify-between rounded-2xl px-3.5 py-2.5 text-left text-xs font-semibold transition ${
-                activeNav === 'library'
-                  ? isLight
-                    ? 'bg-cyan-500/12 text-cyan-800 ring-1 ring-cyan-500/30'
-                    : 'bg-cyan-600/25 text-cyan-200 ring-1 ring-cyan-400/30'
-                  : isLight
-                  ? 'text-slate-600 hover:bg-slate-100'
-                  : 'text-slate-300 hover:bg-slate-800/70'
-              }`}
-            >
-              <span className="flex items-center gap-2.5">
-                <FolderHeart className="h-4 w-4 text-cyan-500" />
-                <span>Biblioteca</span>
-              </span>
-              <span
-                className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
-                  isLight
-                    ? 'bg-cyan-100 text-cyan-700'
-                    : 'bg-slate-800 text-cyan-300'
-                }`}
-              >
-                {libraryImages.length}
-              </span>
-            </button>
-          </nav>
-        </div>
-
-        <div className="my-3 flex min-h-0 flex-1 flex-col">
-          <div
-            className={`mb-2 flex items-center gap-1.5 px-1 text-[11px] font-bold uppercase tracking-wider ${
-              isLight ? 'text-slate-500' : 'text-slate-400'
-            }`}
-          >
-            <History className="h-3.5 w-3.5 text-violet-500" />
-            <span>Histórico</span>
-          </div>
-
-          <div className="max-h-36 flex-1 space-y-1 overflow-y-auto pr-1 md:max-h-none">
-            {historyItems.length === 0 ? (
-              <p
-                className={`rounded-2xl border border-dashed px-3 py-3 text-xs ${
-                  isLight
-                    ? 'border-slate-200 bg-slate-50 text-slate-500'
-                    : 'border-slate-800 bg-slate-900/40 text-slate-400'
-                }`}
-              >
-                As tuas conversas e imagens aparecem aqui no histórico.
-              </p>
-            ) : (
-              historyItems.map((item) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => handleLoadHistory(item)}
-                  className={`w-full truncate rounded-xl px-3 py-2 text-left text-xs font-medium transition ${
-                    chatDocId === item.id
-                      ? isLight
-                        ? 'bg-violet-100/80 text-violet-900'
-                        : 'bg-purple-900/50 text-white'
-                      : isLight
-                      ? 'text-slate-700 hover:bg-slate-100'
-                      : 'text-slate-300 hover:bg-slate-800/70'
-                  }`}
-                >
-                  {item.title}
-                </button>
-              ))
-            )}
           </div>
         </div>
 
-        <div
-          className={`space-y-2.5 border-t pt-3 ${
-            isLight ? 'border-slate-200/80' : 'border-slate-800'
-          }`}
-        >
+        <nav className="space-y-1.5">
           <button
             type="button"
-            onClick={() => setTheme((prev) => (prev === 'light' ? 'dark' : 'light'))}
-            className={`flex w-full items-center justify-between rounded-2xl border px-3.5 py-2 text-xs font-bold transition ${
-              isLight
-                ? 'border-fuchsia-200 bg-gradient-to-r from-amber-50 via-white to-fuchsia-50 text-slate-800 hover:border-fuchsia-300'
-                : 'border-purple-500/30 bg-slate-900 text-cyan-200 hover:bg-slate-800'
+            onClick={() => {
+              setActiveNav('chat');
+              setDrawerOpen(false);
+            }}
+            className={`flex w-full items-center gap-2.5 rounded-2xl px-3.5 py-2.5 text-left text-xs font-semibold transition ${
+              activeNav === 'chat'
+                ? isLight
+                  ? 'bg-gradient-to-r from-violet-600/12 via-fuchsia-500/12 to-cyan-500/12 text-violet-700 ring-1 ring-violet-500/30'
+                  : 'bg-purple-600/25 text-cyan-200 ring-1 ring-cyan-400/30'
+                : isLight
+                ? 'text-slate-600 hover:bg-slate-100'
+                : 'text-slate-300 hover:bg-slate-800/70'
             }`}
           >
-            <span className="flex items-center gap-2">
-              {isLight ? (
-                <Sun className="h-4 w-4 text-amber-500" />
-              ) : (
-                <Moon className="h-4 w-4 text-cyan-400" />
-              )}
-              <span>{isLight ? 'Tema Branco' : 'Tema Escuro'}</span>
+            <Sparkles className="h-4 w-4 shrink-0 text-violet-500" />
+            <span>Chat IA</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={handleOpenImageMode}
+            className={`flex w-full items-center gap-2.5 rounded-2xl px-3.5 py-2.5 text-left text-xs font-semibold transition ${
+              activeNav === 'image'
+                ? isLight
+                  ? 'bg-gradient-to-r from-fuchsia-600/12 to-amber-500/12 text-fuchsia-700 ring-1 ring-fuchsia-500/30'
+                  : 'bg-fuchsia-600/25 text-fuchsia-200 ring-1 ring-fuchsia-400/30'
+                : isLight
+                ? 'text-slate-600 hover:bg-slate-100'
+                : 'text-slate-300 hover:bg-slate-800/70'
+            }`}
+          >
+            <Wand2 className="h-4 w-4 shrink-0 text-fuchsia-500" />
+            <span>Gerar Imagem</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setActiveNav((prev) => (prev === 'library' ? 'chat' : 'library'));
+              setDrawerOpen(false);
+            }}
+            className={`flex w-full items-center justify-between rounded-2xl px-3.5 py-2.5 text-left text-xs font-semibold transition ${
+              activeNav === 'library'
+                ? isLight
+                  ? 'bg-cyan-500/12 text-cyan-800 ring-1 ring-cyan-500/30'
+                  : 'bg-cyan-600/25 text-cyan-200 ring-1 ring-cyan-400/30'
+                : isLight
+                ? 'text-slate-600 hover:bg-slate-100'
+                : 'text-slate-300 hover:bg-slate-800/70'
+            }`}
+          >
+            <span className="flex items-center gap-2.5">
+              <FolderHeart className="h-4 w-4 shrink-0 text-cyan-500" />
+              <span>Biblioteca</span>
             </span>
             <span
-              className={`rounded-lg px-2 py-0.5 text-[10px] ${
+              className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
                 isLight
-                  ? 'bg-fuchsia-600 text-white'
-                  : 'bg-cyan-500/20 text-cyan-300'
+                  ? 'bg-cyan-100 text-cyan-700'
+                  : 'bg-slate-800 text-cyan-300'
               }`}
             >
-              Mudar
+              {libraryImages.length}
             </span>
           </button>
+        </nav>
+      </div>
 
-          <button
-            type="button"
-            onClick={() => !user && setAuthModalOpen(true)}
-            className={`flex w-full items-center gap-2.5 rounded-2xl border px-3.5 py-2.5 text-left transition ${
-              isLight
-                ? 'border-slate-200 bg-slate-50 text-slate-800 hover:bg-slate-100'
-                : 'border-slate-800 bg-slate-900/80 text-slate-100 hover:bg-slate-800'
-            }`}
-          >
-            <UserCircle2
-              className={`h-5 w-5 shrink-0 ${
-                isLight ? 'text-violet-600' : 'text-cyan-400'
+      <div className="my-3 flex min-h-0 flex-1 flex-col">
+        <div
+          className={`mb-2 flex items-center gap-1.5 px-1 text-[11px] font-bold uppercase tracking-wider ${
+            isLight ? 'text-slate-500' : 'text-slate-400'
+          }`}
+        >
+          <History className="h-3.5 w-3.5 text-violet-500" />
+          <span>Histórico</span>
+        </div>
+
+        <div className="flex-1 space-y-1 overflow-y-auto pr-1">
+          {historyItems.length === 0 ? (
+            <p
+              className={`rounded-2xl border border-dashed px-3 py-3 text-xs ${
+                isLight
+                  ? 'border-slate-200 bg-slate-50 text-slate-500'
+                  : 'border-slate-800 bg-slate-900/40 text-slate-400'
               }`}
-            />
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-xs font-bold">
-                {user ? user.displayName || user.email : 'Conta MALAM AI'}
-              </p>
-              <p
-                className={`truncate text-[10px] ${
-                  isLight ? 'text-slate-500' : 'text-slate-400'
+            >
+              As tuas conversas e imagens aparecem aqui no histórico.
+            </p>
+          ) : (
+            historyItems.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => handleLoadHistory(item)}
+                className={`w-full truncate rounded-xl px-3 py-2 text-left text-xs font-medium transition ${
+                  chatDocId === item.id
+                    ? isLight
+                      ? 'bg-violet-100/80 text-violet-900'
+                      : 'bg-purple-900/50 text-white'
+                    : isLight
+                    ? 'text-slate-700 hover:bg-slate-100'
+                    : 'text-slate-300 hover:bg-slate-800/70'
                 }`}
               >
-                {user ? 'Sessão iniciada' : 'Clica para entrar ou criar conta'}
-              </p>
-            </div>
-          </button>
+                {item.title}
+              </button>
+            ))
+          )}
         </div>
+      </div>
+
+      <div
+        className={`space-y-2.5 border-t pt-3 ${
+          isLight ? 'border-slate-200/80' : 'border-slate-800'
+        }`}
+      >
+        <button
+          type="button"
+          onClick={() => setTheme((prev) => (prev === 'light' ? 'dark' : 'light'))}
+          className={`flex w-full items-center justify-between rounded-2xl border px-3.5 py-2 text-xs font-bold transition ${
+            isLight
+              ? 'border-fuchsia-200 bg-gradient-to-r from-amber-50 via-white to-fuchsia-50 text-slate-800 hover:border-fuchsia-300'
+              : 'border-purple-500/30 bg-slate-900 text-cyan-200 hover:bg-slate-800'
+          }`}
+        >
+          <span className="flex items-center gap-2">
+            {isLight ? (
+              <Sun className="h-4 w-4 shrink-0 text-amber-500" />
+            ) : (
+              <Moon className="h-4 w-4 shrink-0 text-cyan-400" />
+            )}
+            <span>{isLight ? 'Tema Branco' : 'Tema Escuro'}</span>
+          </span>
+          <span
+            className={`rounded-lg px-2 py-0.5 text-[10px] ${
+              isLight
+                ? 'bg-fuchsia-600 text-white'
+                : 'bg-cyan-500/20 text-cyan-300'
+            }`}
+          >
+            Mudar
+          </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            setDrawerOpen(false);
+            if (!user) setAuthModalOpen(true);
+          }}
+          className={`flex w-full items-center gap-2.5 rounded-2xl border px-3.5 py-2.5 text-left transition ${
+            isLight
+              ? 'border-slate-200 bg-slate-50 text-slate-800 hover:bg-slate-100'
+              : 'border-slate-800 bg-slate-900/80 text-slate-100 hover:bg-slate-800'
+          }`}
+        >
+          <UserCircle2
+            className={`h-5 w-5 shrink-0 ${
+              isLight ? 'text-violet-600' : 'text-cyan-400'
+            }`}
+          />
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-xs font-bold">
+              {user ? user.displayName || user.email : 'Conta MALAM AI'}
+            </p>
+            <p
+              className={`truncate text-[10px] ${
+                isLight ? 'text-slate-500' : 'text-slate-400'
+              }`}
+            >
+              {user ? 'Sessão iniciada' : 'Clica para entrar ou criar conta'}
+            </p>
+          </div>
+        </button>
+      </div>
+    </div>
+  );
+
+  return (
+    <div
+      className={`mx-auto flex h-[calc(100dvh-76px)] w-full max-w-6xl flex-col gap-3 px-3 py-2.5 sm:px-6 sm:py-4 md:h-[calc(100dvh-100px)] md:flex-row md:gap-4 ${
+        isLight ? 'text-slate-900' : 'text-white'
+      }`}
+    >
+      {/* Sidebar fixa no desktop */}
+      <aside
+        className={`hidden w-72 shrink-0 rounded-3xl border p-4 shadow-lg md:block ${
+          isLight
+            ? 'border-indigo-100 bg-white/95 shadow-indigo-500/5'
+            : 'border-purple-500/25 bg-[#0D0E1A]/95 shadow-black/40'
+        }`}
+      >
+        {sidebarContent}
       </aside>
 
+      {/* Gaveta deslizante no telemóvel ao clicar nas barras em cima */}
+      {drawerOpen && (
+        <div className="fixed inset-0 z-50 flex md:hidden">
+          <div
+            className="fixed inset-0 bg-slate-950/50 backdrop-blur-[1px]"
+            onClick={() => setDrawerOpen(false)}
+          />
+          <aside
+            className={`relative z-10 flex h-full w-72 max-w-[82vw] flex-col border-r p-4 shadow-2xl ${
+              isLight
+                ? 'border-indigo-100 bg-white text-slate-900'
+                : 'border-purple-500/30 bg-[#0D0E1A] text-white'
+            }`}
+          >
+            {sidebarContent}
+          </aside>
+        </div>
+      )}
+
+      {/* Área principal: cabeçalho compacto + tela de mensagens ampla + barra redonda em baixo */}
       <section className="flex min-h-0 flex-1 flex-col">
         <div
-          className={`flex h-[62dvh] flex-col overflow-hidden rounded-3xl border shadow-lg md:h-auto md:flex-1 ${
+          className={`flex min-h-0 flex-1 flex-col overflow-hidden rounded-3xl border shadow-md sm:shadow-lg ${
             isLight
               ? 'border-indigo-100 bg-white shadow-indigo-500/5'
               : 'border-purple-500/25 bg-[#0D0E1A]/90 shadow-black/40'
           }`}
         >
           <div
-            className={`flex flex-wrap items-center justify-between gap-2 border-b px-5 py-3.5 ${
+            className={`flex items-center justify-between gap-2 border-b px-3.5 py-2.5 sm:px-5 sm:py-3.5 ${
               isLight
                 ? 'border-slate-100 bg-gradient-to-r from-violet-50/70 via-white to-cyan-50/70'
                 : 'border-slate-800/80 bg-slate-900/60'
             }`}
           >
             <div className="flex items-center gap-2">
-              <span className="h-2.5 w-2.5 rounded-full bg-gradient-to-r from-fuchsia-500 to-cyan-400" />
-              <h1 className="text-base font-extrabold tracking-tight">
+              <button
+                type="button"
+                onClick={() => setDrawerOpen(true)}
+                aria-label="Abrir menu"
+                className={`inline-flex h-9 w-9 items-center justify-center rounded-full border transition md:hidden ${
+                  isLight
+                    ? 'border-violet-200 bg-white text-violet-700 hover:bg-violet-50'
+                    : 'border-purple-500/30 bg-slate-800 text-cyan-300 hover:bg-slate-700'
+                }`}
+              >
+                <Menu className="h-4 w-4" />
+              </button>
+              <span className="hidden h-2.5 w-2.5 rounded-full bg-gradient-to-r from-fuchsia-500 to-cyan-400 sm:inline-block" />
+              <h1 className="text-sm font-extrabold tracking-tight sm:text-base">
                 {activeNav === 'library'
                   ? 'Biblioteca de Imagens'
                   : activeNav === 'image'
-                  ? 'Estúdio de Imagens — Todos os Estilos'
-                  : 'Chat IA — MALAM AI'}
+                  ? 'Estúdio de Imagens'
+                  : 'Chat IA'}
               </h1>
             </div>
-            <span
-              className={`rounded-full px-3 py-1 text-[11px] font-semibold ${
-                isLight
-                  ? 'bg-violet-100 text-violet-700'
-                  : 'bg-purple-950/70 text-cyan-300'
-              }`}
-            >
-              Realista • Anime • 3D • Edição
-            </span>
+
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setTheme((prev) => (prev === 'light' ? 'dark' : 'light'))}
+                title="Alternar tema"
+                className={`inline-flex h-8 w-8 items-center justify-center rounded-full border transition md:hidden ${
+                  isLight
+                    ? 'border-fuchsia-200 bg-white text-amber-500'
+                    : 'border-purple-500/30 bg-slate-800 text-cyan-300'
+                }`}
+              >
+                {isLight ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+              </button>
+              <span
+                className={`rounded-full px-2.5 py-0.5 text-[10px] font-semibold sm:px-3 sm:py-1 sm:text-[11px] ${
+                  isLight
+                    ? 'bg-violet-100 text-violet-700'
+                    : 'bg-purple-950/70 text-cyan-300'
+                }`}
+              >
+                Realista • Anime • 3D
+              </span>
+            </div>
           </div>
 
           {activeNav === 'library' ? (
-            <div className="flex-1 overflow-y-auto p-5">
+            <div className="flex-1 overflow-y-auto p-4 sm:p-5">
               {libraryImages.length === 0 ? (
                 <div className="flex h-full flex-col items-center justify-center text-center">
                   <BookmarkCheck
@@ -1017,7 +1098,7 @@ export default function ChatAI() {
           ) : (
             <div
               ref={chatScrollRef}
-              className="flex-1 space-y-4 overflow-y-auto overscroll-contain p-4 sm:p-6"
+              className="flex-1 space-y-3.5 overflow-y-auto overscroll-contain p-3.5 sm:space-y-4 sm:p-6"
             >
               {messages.map((msg) => (
                 <div
@@ -1027,7 +1108,7 @@ export default function ChatAI() {
                   }`}
                 >
                   <div
-                    className={`group relative max-w-[88%] rounded-2xl px-4 py-3 text-sm leading-relaxed sm:max-w-[78%] ${
+                    className={`group relative max-w-[90%] rounded-3xl px-4 py-2.5 text-sm leading-relaxed sm:max-w-[78%] sm:py-3 ${
                       msg.role === 'user'
                         ? 'bg-gradient-to-r from-violet-600 via-fuchsia-600 to-indigo-600 text-white shadow-md shadow-fuchsia-600/15'
                         : isLight
@@ -1041,14 +1122,14 @@ export default function ChatAI() {
                           src={msg.imageUrl}
                           alt={msg.imageName || 'Imagem na conversa'}
                           onLoad={scrollToLatestResponse}
-                          className="max-h-80 rounded-xl border border-black/10 object-contain"
+                          className="max-h-72 rounded-2xl border border-black/10 object-contain sm:max-h-80"
                         />
                         {msg.isGeneratedImage && (
                           <a
                             href={msg.imageUrl}
                             download={msg.imageName || 'malam-ai-imagem.jpg'}
                             title="Descarregar imagem"
-                            className="absolute bottom-2 right-2 inline-flex items-center gap-1 rounded-lg bg-slate-950/85 px-2.5 py-1.5 text-xs font-semibold text-white transition hover:bg-slate-900"
+                            className="absolute bottom-2 right-2 inline-flex items-center gap-1 rounded-full bg-slate-950/85 px-2.5 py-1.5 text-xs font-semibold text-white transition hover:bg-slate-900"
                           >
                             <Download className="h-3.5 w-3.5 text-cyan-300" />
                             <span>Guardar</span>
@@ -1127,7 +1208,7 @@ export default function ChatAI() {
               )}
 
               {error && (
-                <div className="rounded-xl border border-red-400/50 bg-red-500/10 p-3 text-xs font-medium text-red-500">
+                <div className="rounded-2xl border border-red-400/50 bg-red-500/10 p-3 text-xs font-medium text-red-500">
                   {error}
                 </div>
               )}
@@ -1138,41 +1219,33 @@ export default function ChatAI() {
 
         {attachedImage && (
           <div
-            className={`mt-3 flex items-center justify-between gap-3 rounded-2xl border px-4 py-2.5 ${
+            className={`mt-2 flex items-center justify-between gap-3 rounded-full border px-3.5 py-1.5 ${
               isLight
                 ? 'border-fuchsia-200 bg-white shadow-sm'
                 : 'border-cyan-500/30 bg-slate-900/90'
             }`}
           >
-            <div className="flex items-center gap-3 overflow-hidden">
+            <div className="flex items-center gap-2.5 overflow-hidden">
               <img
                 src={attachedImage.previewUrl}
                 alt={attachedImage.name}
-                className="h-12 w-12 shrink-0 rounded-lg border border-slate-300/50 object-cover"
+                className="h-9 w-9 shrink-0 rounded-full border border-slate-300/50 object-cover"
               />
-              <div className="min-w-0">
-                <p className="truncate text-xs font-bold">{attachedImage.name}</p>
-                <p
-                  className={`text-[11px] ${
-                    isLight ? 'text-fuchsia-600' : 'text-cyan-300'
-                  }`}
-                >
-                  Pergunta sobre a imagem ou pede para editar (ex.: &quot;muda o fundo para...&quot;)
-                </p>
-              </div>
+              <p className="truncate text-xs font-bold">{attachedImage.name}</p>
             </div>
             <button
               type="button"
               onClick={clearAttachedImage}
               title="Remover imagem"
-              className="rounded-lg border border-slate-300/50 p-1.5 text-slate-500 hover:border-rose-400 hover:text-rose-500"
+              className="rounded-full p-1.5 text-slate-500 hover:bg-rose-50 hover:text-rose-500"
             >
               <X className="h-4 w-4" />
             </button>
           </div>
         )}
 
-        <form onSubmit={handleSend} className="mt-3 flex gap-2.5 sm:gap-3">
+        {/* Barra de escrita redonda em baixo */}
+        <form onSubmit={handleSend} className="mt-2.5 flex items-center gap-1.5 sm:gap-2.5">
           <input
             ref={fileInputRef}
             type="file"
@@ -1185,59 +1258,64 @@ export default function ChatAI() {
             onClick={() => fileInputRef.current?.click()}
             disabled={busy || recording}
             title="Anexar imagem"
-            className={`inline-flex items-center justify-center rounded-2xl border px-4 transition disabled:opacity-50 ${
+            className={`inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full border transition disabled:opacity-50 ${
               isLight
-                ? 'border-violet-200 bg-white text-violet-600 hover:bg-violet-50'
+                ? 'border-violet-200 bg-white text-violet-600 shadow-sm hover:bg-violet-50'
                 : 'border-purple-500/30 bg-slate-800/90 text-cyan-300 hover:bg-slate-700'
             }`}
           >
             <ImagePlus className="h-5 w-5" />
           </button>
-          <textarea
-            ref={inputRef}
-            rows={2}
-            value={input}
-            onChange={(e) => setInput(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' && !e.shiftKey) {
-                e.preventDefault();
-                handleSend();
-              }
-            }}
-            placeholder={
-              recording
-                ? `A gravar (${recordSeconds}s)... fala agora`
-                : attachedImage
-                ? 'Pergunta sobre a imagem ou pede para editar...'
-                : 'Pede uma imagem (realista, anime, 3D...), fala ou anexa... (Enter para enviar)'
-            }
-            className={`flex-1 resize-none rounded-2xl border px-4 py-3 text-sm outline-none transition ${
+
+          <div
+            className={`flex min-w-0 flex-1 items-center rounded-full border px-4 py-1.5 shadow-sm transition ${
               isLight
-                ? 'border-indigo-200 bg-white text-slate-900 placeholder:text-slate-400 focus:border-fuchsia-500'
-                : 'border-purple-500/30 bg-[#0D0E1A] text-white placeholder:text-slate-500 focus:border-cyan-400'
+                ? 'border-indigo-200 bg-white focus-within:border-fuchsia-500'
+                : 'border-purple-500/30 bg-[#0D0E1A] focus-within:border-cyan-400'
             }`}
-          />
+          >
+            <input
+              ref={inputRef}
+              type="text"
+              value={input}
+              onChange={(e) => setInput(e.target.value)}
+              placeholder={
+                recording
+                  ? `A gravar (${recordSeconds}s)...`
+                  : attachedImage
+                  ? 'Pergunta ou pede edição...'
+                  : 'Escreve uma mensagem...'
+              }
+              className={`min-w-0 flex-1 bg-transparent py-1.5 text-base outline-none sm:text-sm ${
+                isLight
+                  ? 'text-slate-900 placeholder:text-slate-400'
+                  : 'text-white placeholder:text-slate-500'
+              }`}
+            />
+          </div>
+
           <button
             type="button"
             onClick={handleMicClick}
             disabled={busy}
             title={recording ? 'Parar gravação' : 'Gravar áudio'}
-            className={`inline-flex items-center justify-center rounded-2xl border px-4 font-semibold transition disabled:opacity-50 ${
+            className={`inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full border font-semibold transition disabled:opacity-50 ${
               recording
                 ? 'animate-pulse border-rose-400 bg-rose-600 text-white'
                 : isLight
-                ? 'border-violet-200 bg-white text-violet-600 hover:bg-violet-50'
+                ? 'border-violet-200 bg-white text-violet-600 shadow-sm hover:bg-violet-50'
                 : 'border-purple-500/30 bg-slate-800/90 text-cyan-300 hover:bg-slate-700'
             }`}
           >
-            {recording ? <Square className="h-5 w-5" /> : <Mic className="h-5 w-5" />}
+            {recording ? <Square className="h-4 w-4" /> : <Mic className="h-5 w-5" />}
           </button>
+
           <button
             type="submit"
             disabled={!canSend}
-            className="inline-flex items-center justify-center rounded-2xl bg-gradient-to-r from-violet-600 via-fuchsia-600 to-cyan-500 px-5 font-semibold text-white shadow-md shadow-fuchsia-600/20 transition hover:opacity-95 disabled:opacity-50"
+            className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-gradient-to-r from-violet-600 via-fuchsia-600 to-cyan-500 font-semibold text-white shadow-md shadow-fuchsia-600/20 transition hover:opacity-95 disabled:opacity-50"
           >
-            <Send className="h-5 w-5" />
+            <Send className="h-4 w-4" />
           </button>
         </form>
       </section>
