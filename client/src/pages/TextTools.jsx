@@ -259,7 +259,7 @@ export default function TextTools({ mode }) {
         payload = { category: ideaCat, area: ideaArea, budget: ideaBudget };
       }
 
-      const data = await api.runTool(activeMode, payload);
+      const data = await api.runTool({ tool: activeMode, payload });
       setResult(cleanResponseText(data.result));
     } catch (err) {
       setError(err.message);
