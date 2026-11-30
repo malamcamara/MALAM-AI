@@ -160,10 +160,17 @@ function detectAspectRatio(text) {
   return '1:1';
 }
 
+function isCreationOrStyleRequest(text) {
+  const t = String(text || '').toLowerCase();
+  return /\b(inventa|imagina|cria|desenha|ilustra|anime|manga|cyberpunk|neon|futurista|3d|render|isométrico|pintura|aquarela|óleo|arte digital|minimalista|logo|ícone|vetor)\b/i.test(
+    t
+  );
+}
+
 function parseImageRequest(text) {
   const trimmed = String(text || '').trim();
   const isImageIntent =
-    /^(gera|cria|desenha|faz|mostra|produz)\b.*\b(imagem|foto|fotografia|ilustração|desenho|arte|pintura|3d|anime|cyberpunk|logo|wallpaper)\b/i.test(
+    /\b(gera|cria|desenha|faz|mostra|produz|dá-me|da-me|manda|busca|procura|quero)\b.*\b(imagem|foto|fotografia|ilustração|desenho|arte|pintura|3d|anime|cyberpunk|logo|wallpaper)\b/i.test(
       trimmed
     );
 
@@ -171,13 +178,17 @@ function parseImageRequest(text) {
 
   const cleaned = trimmed
     .replace(
-      /^(gera|cria|desenha|faz|mostra|produz)(\s+me)?(\s+uma|\s+um)?(\s+imagem|\s+foto|\s+fotografia|\s+ilustração|\s+desenho|\s+arte|\s+pintura)?(\s+(realista|foto-realista|fotorrealista|anime|manga|cyberpunk|3d|minimalista))?(\s+(de|do|da|dos|das|com|sobre|que\s+mostre))?\s*/i,
+      /^(gera|cria|desenha|faz|mostra|produz|dá-me|da-me|manda|busca|procura|quero)(\s+me)?(\s+uma|\s+um)?(\s+imagem|\s+foto|\s+fotografia|\s+ilustração|\s+desenho|\s+arte|\s+pintura)?(\s+(realista|foto-realista|fotorrealista|anime|manga|cyberpunk|3d|minimalista))?(\s+(de|do|da|dos|das|com|sobre|que\s+mostre))?\s*/i,
       ''
     )
     .trim();
 
+  const query = cleaned || trimmed;
+
   return {
-    prompt: cleaned || trimmed,
+    prompt: query,
+    query,
+    preferRealPhoto: !isCreationOrStyleRequest(trimmed),
     style: detectStyle(trimmed),
     aspectRatio: detectAspectRatio(trimmed),
   };
@@ -204,7 +215,7 @@ export default function ChatAI() {
     {
       id: 'welcome',
       role: 'model',
-      text: 'Olá! Sou o assistente Chat IA do MALAM AI. Podes escrever, pedir imagens de qualquer estilo (realista, anime, cyberpunk, 3D, pintura, minimalista), pedir para editar uma foto anexada, gravar áudio ou analisar imagens.',
+      text: 'Olá! Sou o assistente Chat IA do MALAM AI. Podes escrever, pedir imagens reais ou criadas/editadas em qualquer estilo, gravar áudio ou analisar imagens.',
     },
   ]);
   const [historyItems, setHistoryItems] = useState([]);
@@ -467,14 +478,24 @@ export default function ChatAI() {
     }
   }
 
-  async function buildDetailedEnglishPrompt(rawPrompt, editInstruction = '', sourceImage = null) {
+  async function buildDetailedEnglishPrompt(
+    rawPrompt,
+    editInstruction = '',
+    sourceImage = null,
+    style = 'realista'
+  ) {
+    const realismBoost =
+      style === 'realista'
+        ? 'Candid real-world photograph, DSLR camera, 35mm lens, natural lighting, realistic textures, anatomically accurate human and animal anatomy, natural hand pose with normal fingers, no extra limbs, no detached parts, no AI glossy look.'
+        : `Style: ${style}. Clear composition, coherent anatomy, no extra limbs or detached parts.`;
+
     try {
       const promptMessages = [
         {
           role: 'user',
           text: sourceImage
-            ? `Describe this image in rich detail and apply this edit: "${editInstruction || rawPrompt}". Write ONLY a single concise image generation prompt in English (max 65 words) focusing clearly on the main subjects in the foreground, composition, and requested changes. No quotes or extra text.`
-            : `Convert this image request into a vivid, explicit image generation prompt in English (max 65 words) ensuring every requested main subject (such as animals, people, or objects) is clearly present and prominent in the scene. Request: "${rawPrompt}". Write ONLY the English prompt, with no quotes or extra commentary.`,
+            ? `Describe this image accurately and apply this edit: "${editInstruction || rawPrompt}". Write ONLY one clear image generation prompt in English (max 70 words) keeping natural proportions and coherent anatomy. ${realismBoost} No quotes or extra text.`
+            : `Convert this request into one clear, concrete image generation prompt in English (max 70 words) making sure the main subject is prominent and anatomically natural. Request: "${rawPrompt}". ${realismBoost} Write ONLY the English prompt, with no quotes or extra commentary.`,
           ...(sourceImage
             ? {
                 imageBase64: sourceImage.base64,
@@ -487,10 +508,12 @@ export default function ChatAI() {
       const res = await api.chat(promptMessages);
       const refined = cleanResponseText(res?.reply || '');
       if (refined && refined.length > 4) {
-        return refined.slice(0, 800);
+        return `${refined.slice(0, 680)} ${realismBoost}`.slice(0, 800);
       }
     } catch {}
-    return sourceImage ? `${editInstruction || rawPrompt}` : rawPrompt;
+
+    const base = sourceImage ? `${editInstruction || rawPrompt}` : rawPrompt;
+    return `${base}. ${realismBoost}`.slice(0, 800);
   }
 
   async function handleGenerateImageInChat(imgReq, baseMessages, sourceImage = null) {
@@ -498,34 +521,55 @@ export default function ChatAI() {
     setError('');
 
     try {
-      const detailedPrompt = await buildDetailedEnglishPrompt(
-        imgReq.prompt,
-        sourceImage ? imgReq.prompt : '',
-        sourceImage
-      );
+      let resolvedUrl = '';
+      let modeLabel = imgReq.style;
 
-      const data = await api.generateImage({
-        prompt: detailedPrompt,
-        style: imgReq.style,
-        aspectRatio: imgReq.aspectRatio,
-      });
+      if (!sourceImage && imgReq.preferRealPhoto && typeof api.searchImage === 'function') {
+        try {
+          const searchData = await api.searchImage(imgReq.query);
+          resolvedUrl =
+            searchData?.imageUrl ||
+            searchData?.url ||
+            searchData?.images?.[0]?.url ||
+            searchData?.images?.[0]?.imageUrl ||
+            '';
+          if (resolvedUrl) {
+            modeLabel = 'foto-real';
+          }
+        } catch {}
+      }
 
-      const resolvedUrl =
-        data?.imageDataUrl ||
-        data?.imageUrl ||
-        (data?.imageBase64 ? `data:image/jpeg;base64,${data.imageBase64}` : '');
+      if (!resolvedUrl) {
+        const detailedPrompt = await buildDetailedEnglishPrompt(
+          imgReq.prompt,
+          sourceImage ? imgReq.prompt : '',
+          sourceImage,
+          imgReq.style
+        );
+
+        const data = await api.generateImage({
+          prompt: detailedPrompt,
+          style: imgReq.style,
+          aspectRatio: imgReq.aspectRatio,
+        });
+
+        resolvedUrl =
+          data?.imageDataUrl ||
+          data?.imageUrl ||
+          (data?.imageBase64 ? `data:image/jpeg;base64,${data.imageBase64}` : '');
+      }
 
       if (!resolvedUrl) {
         throw new Error('O servidor não devolveu nenhuma imagem.');
       }
 
-      const imageName = `malam-ai-${imgReq.style}-${Date.now()}.jpg`;
+      const imageName = `malam-ai-${modeLabel}-${Date.now()}.jpg`;
       const botMsg = {
         id: `${Date.now()}-img`,
         role: 'model',
         text: sourceImage
-          ? `Imagem editada (${imgReq.style}) com base no teu pedido: ${imgReq.prompt}`
-          : `Imagem (${imgReq.style}) gerada para: ${imgReq.prompt}`,
+          ? `Imagem editada (${modeLabel}) com base no teu pedido: ${imgReq.prompt}`
+          : `Imagem (${modeLabel}) para: ${imgReq.prompt}`,
         imageUrl: resolvedUrl,
         imageName,
         isGeneratedImage: true,
@@ -536,7 +580,7 @@ export default function ChatAI() {
           id: botMsg.id,
           url: resolvedUrl,
           title: imgReq.prompt,
-          style: imgReq.style,
+          style: modeLabel,
           name: imageName,
         },
         ...prev,
@@ -547,7 +591,7 @@ export default function ChatAI() {
       setTimeout(scrollToLatestResponse, 80);
       await persistChat(finalMessages);
     } catch (err) {
-      setError(err.message || 'Não foi possível gerar ou editar a imagem neste momento.');
+      setError(err.message || 'Não foi possível obter ou gerar a imagem neste momento.');
     } finally {
       setGeneratingImage(false);
     }
@@ -594,6 +638,8 @@ export default function ChatAI() {
       await handleGenerateImageInChat(
         {
           prompt: trimmed,
+          query: trimmed,
+          preferRealPhoto: false,
           style: detectStyle(trimmed),
           aspectRatio: detectAspectRatio(trimmed),
         },
@@ -942,7 +988,6 @@ export default function ChatAI() {
         isLight ? 'text-slate-900' : 'text-white'
       }`}
     >
-      {/* Sidebar fixa no desktop */}
       <aside
         className={`hidden w-72 shrink-0 rounded-3xl border p-4 shadow-lg md:block ${
           isLight
@@ -953,7 +998,6 @@ export default function ChatAI() {
         {sidebarContent}
       </aside>
 
-      {/* Gaveta deslizante no telemóvel ao clicar nas barras em cima */}
       {drawerOpen && (
         <div className="fixed inset-0 z-50 flex md:hidden">
           <div
@@ -972,7 +1016,6 @@ export default function ChatAI() {
         </div>
       )}
 
-      {/* Área principal: cabeçalho compacto + tela de mensagens ampla + barra redonda em baixo */}
       <section className="flex min-h-0 flex-1 flex-col">
         <div
           className={`flex min-h-0 flex-1 flex-col overflow-hidden rounded-3xl border shadow-md sm:shadow-lg ${
@@ -1203,7 +1246,7 @@ export default function ChatAI() {
                   }`}
                 >
                   <Loader2 className="h-4 w-4 animate-spin" />
-                  <span>A gerar / editar imagem...</span>
+                  <span>A obter / gerar / editar imagem...</span>
                 </div>
               )}
 
@@ -1244,7 +1287,6 @@ export default function ChatAI() {
           </div>
         )}
 
-        {/* Barra de escrita redonda em baixo */}
         <form onSubmit={handleSend} className="mt-2.5 flex items-center gap-1.5 sm:gap-2.5">
           <input
             ref={fileInputRef}
