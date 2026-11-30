@@ -3,6 +3,7 @@ import { addDoc, collection, doc, serverTimestamp, setDoc } from 'firebase/fires
 import {
   Check,
   Copy,
+  Download,
   ImagePlus,
   Loader2,
   Mic,
@@ -106,18 +107,67 @@ function prepareImageFile(file, maxDimension = 1280, quality = 0.82) {
   });
 }
 
+function detectStyle(text) {
+  const t = String(text || '').toLowerCase();
+  if (t.includes('anime') || t.includes('manga')) return 'anime';
+  if (t.includes('cyberpunk') || t.includes('neon') || t.includes('futurista')) return 'cyberpunk';
+  if (t.includes('3d') || t.includes('render') || t.includes('isométrico')) return '3d-render';
+  if (t.includes('pintura') || t.includes('aquarela') || t.includes('óleo') || t.includes('arte digital')) {
+    return 'pintura-digital';
+  }
+  if (t.includes('minimalista') || t.includes('logo') || t.includes('ícone') || t.includes('vetor')) {
+    return 'minimalista';
+  }
+  return 'realista';
+}
+
+function detectAspectRatio(text) {
+  const t = String(text || '').toLowerCase();
+  if (t.includes('16:9') || t.includes('horizontal') || t.includes('paisagem') || t.includes('wallpaper')) {
+    return '16:9';
+  }
+  if (t.includes('9:16') || t.includes('vertical') || t.includes('story') || t.includes('telemóvel')) {
+    return '9:16';
+  }
+  return '1:1';
+}
+
+function parseImageRequest(text) {
+  const trimmed = String(text || '').trim();
+  const isImageIntent =
+    /^(gera|cria|desenha|faz|mostra|produz)\b.*\b(imagem|foto|fotografia|ilustração|desenho|arte|pintura|3d|anime|cyberpunk|logo|wallpaper)\b/i.test(
+      trimmed
+    );
+
+  if (!isImageIntent) return null;
+
+  const cleaned = trimmed
+    .replace(
+      /^(gera|cria|desenha|faz|mostra|produz)(\s+me)?(\s+uma|\s+um)?(\s+imagem|\s+foto|\s+fotografia|\s+ilustração|\s+desenho|\s+arte|\s+pintura)?(\s+(realista|foto-realista|fotorrealista|anime|manga|cyberpunk|3d|minimalista))?(\s+(de|do|da|dos|das|com|sobre|que\s+mostre))?\s*/i,
+      ''
+    )
+    .trim();
+
+  return {
+    prompt: cleaned || trimmed,
+    style: detectStyle(trimmed),
+    aspectRatio: detectAspectRatio(trimmed),
+  };
+}
+
 export default function ChatAI() {
   const { user, setAuthModalOpen } = useAuth();
   const [messages, setMessages] = useState([
     {
       id: 'welcome',
       role: 'model',
-      text: 'Olá! Sou o assistente Chat IA do MALAM AI. Podes escrever, gravar áudio ou anexar uma imagem para analisar.',
+      text: 'Olá! Sou o assistente Chat IA do MALAM AI. Podes escrever, pedir imagens de qualquer estilo (realista, anime, cyberpunk, 3D, pintura, minimalista), gravar áudio ou anexar uma imagem.',
     },
   ]);
   const [input, setInput] = useState('');
   const [attachedImage, setAttachedImage] = useState(null);
   const [loading, setLoading] = useState(false);
+  const [generatingImage, setGeneratingImage] = useState(false);
   const [recording, setRecording] = useState(false);
   const [transcribing, setTranscribing] = useState(false);
   const [recordSeconds, setRecordSeconds] = useState(0);
@@ -134,7 +184,7 @@ export default function ChatAI() {
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages, loading, transcribing, attachedImage]);
+  }, [messages, loading, transcribing, generatingImage, attachedImage]);
 
   useEffect(() => {
     return () => {
@@ -296,16 +346,15 @@ export default function ChatAI() {
     try {
       const title =
         updatedMessages.find((m) => m.role === 'user')?.text?.slice(0, 50) ||
-        'Conversa com imagem';
+        'Conversa no MALAM AI';
       const firestoreSafeMessages = updatedMessages.map((m) => {
         const cleanItem = {
           id: m.id,
           role: m.role,
           text: m.text || '',
         };
-        if (m.imageName) {
-          cleanItem.imageName = m.imageName;
-        }
+        if (m.imageName) cleanItem.imageName = m.imageName;
+        if (m.isGeneratedImage) cleanItem.isGeneratedImage = true;
         return cleanItem;
       });
 
@@ -328,10 +377,50 @@ export default function ChatAI() {
     }
   }
 
+  async function handleGenerateImageInChat(imgReq, baseMessages) {
+    setGeneratingImage(true);
+    setError('');
+
+    try {
+      const data = await api.generateImage({
+        prompt: imgReq.prompt,
+        style: imgReq.style,
+        aspectRatio: imgReq.aspectRatio,
+      });
+
+      const resolvedUrl =
+        data?.imageDataUrl ||
+        data?.imageUrl ||
+        (data?.imageBase64 ? `data:image/jpeg;base64,${data.imageBase64}` : '');
+
+      if (!resolvedUrl) {
+        throw new Error('O servidor não devolveu nenhuma imagem.');
+      }
+
+      const botMsg = {
+        id: `${Date.now()}-img`,
+        role: 'model',
+        text: `Imagem (${imgReq.style}) gerada para: ${imgReq.prompt}`,
+        imageUrl: resolvedUrl,
+        imageName: `malam-ai-${imgReq.style}-${Date.now()}.jpg`,
+        isGeneratedImage: true,
+      };
+
+      const finalMessages = [...baseMessages, botMsg];
+      setMessages(finalMessages);
+      await persistChat(finalMessages);
+    } catch (err) {
+      setError(err.message || 'Não foi possível gerar a imagem neste momento.');
+    } finally {
+      setGeneratingImage(false);
+    }
+  }
+
   async function handleSend(e) {
     e?.preventDefault();
     const trimmed = input.trim();
-    if ((!trimmed && !attachedImage) || loading || recording || transcribing) return;
+    const isBusy = loading || recording || transcribing || generatingImage;
+    if ((!trimmed && !attachedImage) || isBusy) return;
 
     setError('');
     const currentImage = attachedImage;
@@ -356,6 +445,13 @@ export default function ChatAI() {
     setMessages(nextMessages);
     setInput('');
     setAttachedImage(null);
+
+    const parsedImg = !currentImage ? parseImageRequest(trimmed) : null;
+    if (parsedImg) {
+      await handleGenerateImageInChat(parsedImg, nextMessages);
+      return;
+    }
+
     setLoading(true);
 
     try {
@@ -369,7 +465,7 @@ export default function ChatAI() {
           : null);
 
       const historyPayload = nextMessages
-        .filter((m) => m.id !== 'welcome')
+        .filter((m) => m.id !== 'welcome' && !m.isGeneratedImage)
         .map((m, idx, arr) => {
           const isLastUser = idx === arr.length - 1 && m.role === 'user';
           const item = {
@@ -406,6 +502,7 @@ export default function ChatAI() {
     stopStreamTracks();
     setRecording(false);
     setTranscribing(false);
+    setGeneratingImage(false);
     setRecordSeconds(0);
     setAttachedImage(null);
     setChatDocId(null);
@@ -425,7 +522,7 @@ export default function ChatAI() {
     setTimeout(() => setCopiedId(null), 1800);
   }
 
-  const busy = loading || transcribing;
+  const busy = loading || transcribing || generatingImage;
   const canSend = !busy && !recording && Boolean(input.trim() || attachedImage);
 
   return (
@@ -470,11 +567,24 @@ export default function ChatAI() {
               }`}
             >
               {msg.imageUrl && (
-                <img
-                  src={msg.imageUrl}
-                  alt={msg.imageName || 'Imagem enviada'}
-                  className="mb-2.5 max-h-64 rounded-xl border border-white/15 object-contain"
-                />
+                <div className="relative mb-2.5">
+                  <img
+                    src={msg.imageUrl}
+                    alt={msg.imageName || 'Imagem na conversa'}
+                    className="max-h-80 rounded-xl border border-white/15 object-contain"
+                  />
+                  {msg.isGeneratedImage && (
+                    <a
+                      href={msg.imageUrl}
+                      download={msg.imageName || 'malam-ai-imagem.jpg'}
+                      title="Descarregar imagem"
+                      className="absolute bottom-2 right-2 inline-flex items-center gap-1 rounded-lg bg-slate-950/80 px-2.5 py-1.5 text-xs text-white transition hover:bg-slate-900"
+                    >
+                      <Download className="h-3.5 w-3.5 text-cyan-300" />
+                      <span>Guardar</span>
+                    </a>
+                  )}
+                </div>
               )}
               <p className="whitespace-pre-wrap">{msg.text}</p>
               {msg.role === 'model' && (
@@ -518,6 +628,13 @@ export default function ChatAI() {
           <div className="flex items-center gap-2 text-xs text-cyan-300">
             <Loader2 className="h-4 w-4 animate-spin" />
             <span>A gerar resposta...</span>
+          </div>
+        )}
+
+        {generatingImage && (
+          <div className="flex items-center gap-2 text-xs text-cyan-300">
+            <Loader2 className="h-4 w-4 animate-spin" />
+            <span>A gerar imagem...</span>
           </div>
         )}
 
@@ -585,7 +702,7 @@ export default function ChatAI() {
               ? `A gravar (${recordSeconds}s)... fala agora`
               : attachedImage
               ? 'Escreve uma pergunta sobre a imagem ou clica em enviar...'
-              : 'Escreve, fala ou anexa uma imagem... (Enter para enviar)'
+              : 'Pede uma imagem (realista, anime, 3D...), fala ou anexa... (Enter para enviar)'
           }
           className="flex-1 resize-none rounded-2xl border border-purple-500/30 bg-[#0D0E1A] px-4 py-3 text-sm text-white outline-none focus:border-cyan-400"
         />
