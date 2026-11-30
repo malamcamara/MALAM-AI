@@ -155,13 +155,22 @@ function parseImageRequest(text) {
   };
 }
 
+function isImageEditRequest(text, hasImage) {
+  if (!hasImage) return false;
+  const trimmed = String(text || '').trim();
+  if (!trimmed) return false;
+  return /\b(edita|editar|altera|alterar|muda|mudar|troca|trocar|adiciona|adicionar|coloca|colocar|remove|remover|apaga|apagar|transforma|transformar|deixa|põe|poem|pôr)\b/i.test(
+    trimmed
+  );
+}
+
 export default function ChatAI() {
   const { user, setAuthModalOpen } = useAuth();
   const [messages, setMessages] = useState([
     {
       id: 'welcome',
       role: 'model',
-      text: 'Olá! Sou o assistente Chat IA do MALAM AI. Podes escrever, pedir imagens de qualquer estilo (realista, anime, cyberpunk, 3D, pintura, minimalista), gravar áudio ou anexar uma imagem.',
+      text: 'Olá! Sou o assistente Chat IA do MALAM AI. Podes escrever, pedir imagens de qualquer estilo (realista, anime, cyberpunk, 3D, pintura, minimalista), pedir para editar uma foto anexada, gravar áudio ou analisar imagens.',
     },
   ]);
   const [input, setInput] = useState('');
@@ -377,13 +386,47 @@ export default function ChatAI() {
     }
   }
 
-  async function handleGenerateImageInChat(imgReq, baseMessages) {
+  async function buildDetailedEnglishPrompt(rawPrompt, editInstruction = '', sourceImage = null) {
+    try {
+      const promptMessages = [
+        {
+          role: 'user',
+          text: sourceImage
+            ? `Describe this image in rich detail and apply this edit: "${editInstruction || rawPrompt}". Write ONLY a single concise image generation prompt in English (max 65 words) focusing clearly on the main subjects in the foreground, composition, and requested changes. No quotes or extra text.`
+            : `Convert this image request into a vivid, explicit image generation prompt in English (max 65 words) ensuring every requested main subject (such as animals, people, or objects) is clearly present and prominent in the scene. Request: "${rawPrompt}". Write ONLY the English prompt, with no quotes or extra commentary.`,
+          ...(sourceImage
+            ? {
+                imageBase64: sourceImage.base64,
+                mimeType: sourceImage.mimeType || 'image/jpeg',
+              }
+            : {}),
+        },
+      ];
+
+      const res = await api.chat(promptMessages);
+      const refined = cleanResponseText(res?.reply || '');
+      if (refined && refined.length > 4) {
+        return refined.slice(0, 800);
+      }
+    } catch {
+      // Fallback para o prompt direto se a otimização falhar
+    }
+    return sourceImage ? `${editInstruction || rawPrompt}` : rawPrompt;
+  }
+
+  async function handleGenerateImageInChat(imgReq, baseMessages, sourceImage = null) {
     setGeneratingImage(true);
     setError('');
 
     try {
+      const detailedPrompt = await buildDetailedEnglishPrompt(
+        imgReq.prompt,
+        sourceImage ? imgReq.prompt : '',
+        sourceImage
+      );
+
       const data = await api.generateImage({
-        prompt: imgReq.prompt,
+        prompt: detailedPrompt,
         style: imgReq.style,
         aspectRatio: imgReq.aspectRatio,
       });
@@ -400,7 +443,9 @@ export default function ChatAI() {
       const botMsg = {
         id: `${Date.now()}-img`,
         role: 'model',
-        text: `Imagem (${imgReq.style}) gerada para: ${imgReq.prompt}`,
+        text: sourceImage
+          ? `Imagem editada (${imgReq.style}) com base no teu pedido: ${imgReq.prompt}`
+          : `Imagem (${imgReq.style}) gerada para: ${imgReq.prompt}`,
         imageUrl: resolvedUrl,
         imageName: `malam-ai-${imgReq.style}-${Date.now()}.jpg`,
         isGeneratedImage: true,
@@ -410,7 +455,7 @@ export default function ChatAI() {
       setMessages(finalMessages);
       await persistChat(finalMessages);
     } catch (err) {
-      setError(err.message || 'Não foi possível gerar a imagem neste momento.');
+      setError(err.message || 'Não foi possível gerar ou editar a imagem neste momento.');
     } finally {
       setGeneratingImage(false);
     }
@@ -445,6 +490,19 @@ export default function ChatAI() {
     setMessages(nextMessages);
     setInput('');
     setAttachedImage(null);
+
+    if (currentImage && isImageEditRequest(trimmed, true)) {
+      await handleGenerateImageInChat(
+        {
+          prompt: trimmed,
+          style: detectStyle(trimmed),
+          aspectRatio: detectAspectRatio(trimmed),
+        },
+        nextMessages,
+        currentImage
+      );
+      return;
+    }
 
     const parsedImg = !currentImage ? parseImageRequest(trimmed) : null;
     if (parsedImg) {
@@ -634,7 +692,7 @@ export default function ChatAI() {
         {generatingImage && (
           <div className="flex items-center gap-2 text-xs text-cyan-300">
             <Loader2 className="h-4 w-4 animate-spin" />
-            <span>A gerar imagem...</span>
+            <span>A gerar / editar imagem...</span>
           </div>
         )}
 
@@ -656,7 +714,9 @@ export default function ChatAI() {
             />
             <div className="min-w-0">
               <p className="truncate text-xs font-semibold text-white">{attachedImage.name}</p>
-              <p className="text-[11px] text-cyan-300">Imagem pronta para enviar com a mensagem</p>
+              <p className="text-[11px] text-cyan-300">
+                Imagem pronta: pergunta sobre ela ou pede uma edição (ex.: "muda o fundo para...")
+              </p>
             </div>
           </div>
           <button
@@ -701,7 +761,7 @@ export default function ChatAI() {
             recording
               ? `A gravar (${recordSeconds}s)... fala agora`
               : attachedImage
-              ? 'Escreve uma pergunta sobre a imagem ou clica em enviar...'
+              ? 'Pergunta sobre a imagem ou pede para editar (ex.: "muda o fundo para...")...'
               : 'Pede uma imagem (realista, anime, 3D...), fala ou anexa... (Enter para enviar)'
           }
           className="flex-1 resize-none rounded-2xl border border-purple-500/30 bg-[#0D0E1A] px-4 py-3 text-sm text-white outline-none focus:border-cyan-400"
