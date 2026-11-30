@@ -72,4 +72,34 @@ export const api = {
 
     return parseResponseBody(response, 'Erro ao pesquisar imagem.');
   },
+
+  async buildWebsite({ prompt, template, primaryColor, accentColor, existingProject }) {
+    const response = await fetch(buildApiUrl('/api/build-website'), {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        prompt,
+        template,
+        primaryColor,
+        accentColor,
+        existingProject,
+      }),
+    });
+
+    return parseResponseBody(response, 'Erro ao gerar o website.');
+  },
+
+  async runTool({ tool, payload }) {
+    const response = await fetch(buildApiUrl('/api/tool'), {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ tool, payload }),
+    });
+
+    return parseResponseBody(response, 'Erro ao processar ferramenta de texto.');
+  },
 };
