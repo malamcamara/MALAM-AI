@@ -2,22 +2,66 @@
 @tailwind components;
 @tailwind utilities;
 
-@layer base {
-  body {
-    background-color: #05050a;
-    color: #f1f5f9;
-  }
+:root {
+  --bg-page: #0b0a17;
+  --bg-surface: #121126;
+  --bg-elevated: #181730;
+  --border-violet: rgba(139, 92, 246, 0.25);
+  --text-main: #f8fafc;
+  --text-muted: #94a3b8;
 }
 
-.gradient-text {
-  background: linear-gradient(90deg, #a855f7, #6366f1, #22d3ee);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
+html.light {
+  --bg-page: #f5f3ff;
+  --bg-surface: #ffffff;
+  --bg-elevated: #ede9fe;
+  --border-violet: rgba(124, 58, 237, 0.2);
+  --text-main: #0f172a;
+  --text-muted: #475569;
 }
 
-.glass-card {
-  background: rgba(13, 14, 26, 0.72);
-  border: 1px solid rgba(168, 85, 247, 0.22);
-  backdrop-filter: blur(14px);
+html,
+body,
+#root {
+  min-height: 100%;
+  background-color: var(--bg-page);
+  color: var(--text-main);
+  overflow-x: hidden;
+  transition: background-color 0.2s ease, color 0.2s ease;
+}
+
+body {
+  background-image:
+    radial-gradient(circle at 15% 10%, rgba(124, 58, 237, 0.16), transparent 40%),
+    radial-gradient(circle at 85% 15%, rgba(192, 38, 211, 0.12), transparent 38%),
+    radial-gradient(circle at 50% 90%, rgba(6, 182, 212, 0.08), transparent 45%);
+}
+
+html.light body {
+  background-image:
+    radial-gradient(circle at 15% 10%, rgba(124, 58, 237, 0.08), transparent 42%),
+    radial-gradient(circle at 85% 15%, rgba(217, 70, 239, 0.06), transparent 40%);
+}
+
+::selection {
+  background-color: rgba(139, 92, 246, 0.35);
+  color: #ffffff;
+}
+
+*::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+*::-webkit-scrollbar-thumb {
+  background: rgba(139, 92, 246, 0.32);
+  border-radius: 9999px;
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background: rgba(168, 85, 247, 0.55);
 }
