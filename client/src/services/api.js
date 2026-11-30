@@ -1,57 +1,68 @@
-const DEFAULT_API_URL =
-  typeof window !== 'undefined' && window.location.hostname === 'localhost'
-    ? 'http://localhost:3001'
-    : 'https://malam-ai.onrender.com';
+async function parseResponseBody(response, fallbackError) {
+  const rawText = await response.text();
+  let data = {};
 
-const API_URL = (import.meta.env.VITE_API_URL || DEFAULT_API_URL).replace(/\/+$/, '');
-
-async function request(path, options = {}) {
-  const res = await fetch(`${API_URL}${path}`, {
-    headers: { 'Content-Type': 'application/json', ...(options.headers || {}) },
-    ...options,
-  });
-
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) {
-    throw new Error(data.error || `Erro HTTP ${res.status}`);
+  if (rawText) {
+    try {
+      data = JSON.parse(rawText);
+    } catch {
+      data = { error: rawText };
+    }
   }
+
+  if (!response.ok) {
+    throw new Error(data.error || data.message || fallbackError);
+  }
+
   return data;
 }
 
 export const api = {
-  chat: (messages) =>
-    request('/api/chat', {
+  async chat(messages) {
+    const response = await fetch('/api/chat', {
       method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
       body: JSON.stringify({ messages }),
-    }),
+    });
 
-  transcribeAudio: (audioBase64, mimeType) =>
-    request('/api/transcribe', {
+    return parseResponseBody(response, 'Erro ao comunicar com o assistente.');
+  },
+
+  async transcribeAudio(audioBase64, mimeType = 'audio/webm') {
+    const response = await fetch('/api/transcribe-audio', {
       method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
       body: JSON.stringify({ audioBase64, mimeType }),
-    }),
+    });
 
-  generateImage: (payload) =>
-    request('/api/generate-image', {
-      method: 'POST',
-      body: JSON.stringify(payload),
-    }),
+    return parseResponseBody(response, 'Erro ao transcrever o áudio.');
+  },
 
-  buildWebsite: (payload) =>
-    request('/api/build-website', {
+  async generateImage({ prompt, style = 'realista', aspectRatio = '1:1' }) {
+    const response = await fetch('/api/generate-image', {
       method: 'POST',
-      body: JSON.stringify(payload),
-    }),
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        prompt,
+        style,
+        aspectRatio,
+      }),
+    });
 
-  runTool: (tool, payload) =>
-    request('/api/tool', {
-      method: 'POST',
-      body: JSON.stringify({ tool, payload }),
-    }),
+    return parseResponseBody(response, 'Erro ao gerar imagem.');
+  },
 
-  sendContact: (payload) =>
-    request('/api/contact', {
-      method: 'POST',
-      body: JSON.stringify(payload),
-    }),
+  async searchImage(query) {
+    const response = await fetch(
+      `/api/search-image?q=${encodeURIComponent(String(query || '').trim())}`
+    );
+
+    return parseResponseBody(response, 'Erro ao pesquisar imagem.');
+  },
 };
