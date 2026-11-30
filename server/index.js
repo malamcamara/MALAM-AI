@@ -22,7 +22,7 @@ app.use(
     methods: ['GET', 'POST'],
   })
 );
-app.use(express.json({ limit: '1mb' }));
+app.use(express.json({ limit: '15mb' }));
 
 const aiLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
@@ -84,6 +84,7 @@ app.get('/api/health', (_req, res) => {
 const PRIMARY_MODEL = process.env.GEMINI_MODEL || 'gemini-3.8-flash';
 const FALLBACK_MODEL = process.env.GEMINI_FALLBACK_MODEL || '';
 const ai = getGeminiClient();
+
 function isRetriableError(err) {
   const status = err?.status || err?.code || err?.error?.code;
   const msg = String(err?.message || '').toLowerCase();
@@ -132,8 +133,8 @@ async function callGeminiWithRetry(ai, contents, model, maxRetries = 2, timeoutM
     }
   }
   throw lastErr;
-
 }
+
 app.post('/api/chat', aiLimiter, async (req, res) => {
   try {
     const { messages } = req.body;
@@ -202,6 +203,54 @@ app.post('/api/chat', aiLimiter, async (req, res) => {
     handleAiError(res, err);
   }
 });
+
+// 1B. TRANSCRIÇÃO DE ÁUDIO
+app.post('/api/transcribe', aiLimiter, async (req, res) => {
+  try {
+    const { audioBase64, mimeType } = req.body;
+
+    if (!audioBase64 || typeof audioBase64 !== 'string') {
+      return res.status(400).json({ error: 'Áudio em falta para transcrição.' });
+    }
+
+    const cleanMime = String(mimeType || 'audio/webm')
+      .split(';')[0]
+      .trim() || 'audio/webm';
+
+    const client = getGeminiClient();
+    const response = await client.models.generateContent({
+      model: GEMINI_MODEL,
+      contents: [
+        {
+          inlineData: {
+            data: audioBase64,
+            mimeType: cleanMime,
+          },
+        },
+        {
+          text: 'Transcreve exatamente o que é dito neste áudio em texto simples, sem comentários adicionais, sem aspas e sem símbolos de formatação.',
+        },
+      ],
+    });
+
+    const transcript = (
+      response?.text ??
+      response?.candidates?.[0]?.content?.parts?.map((p) => p.text || '').join('') ??
+      ''
+    ).trim();
+
+    if (!transcript) {
+      return res.status(422).json({
+        error: 'Não foi possível transcrever o áudio.',
+      });
+    }
+
+    return res.json({ text: transcript });
+  } catch (err) {
+    handleAiError(res, err);
+  }
+});
+
 // 2. GERADOR DE IMAGENS
 app.post('/api/generate-image', imageLimiter, async (req, res) => {
   try {
