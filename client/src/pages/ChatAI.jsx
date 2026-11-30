@@ -281,8 +281,12 @@ export default function ChatAI() {
 
     setError('');
     const currentImage = attachedImage;
+    const lastImageMsg = [...messages]
+      .reverse()
+      .find((m) => m.role === 'user' && m.imageBase64);
+
     const displayText =
-      trimmed || (currentImage ? 'Analisa esta imagem e descreve o que vês.' : '');
+      trimmed || (currentImage ? 'Responde ao que está nesta imagem em português.' : '');
 
     const userMsg = {
       id: `${Date.now()}-u`,
@@ -290,6 +294,8 @@ export default function ChatAI() {
       text: displayText,
       imageUrl: currentImage?.previewUrl || '',
       imageName: currentImage?.name || '',
+      imageBase64: currentImage?.base64 || '',
+      mimeType: currentImage?.mimeType || '',
     };
 
     const nextMessages = [...messages, userMsg];
@@ -299,17 +305,24 @@ export default function ChatAI() {
     setLoading(true);
 
     try {
+      const activeImage = currentImage || (lastImageMsg
+        ? {
+            base64: lastImageMsg.imageBase64,
+            mimeType: lastImageMsg.mimeType || 'image/jpeg',
+          }
+        : null);
+
       const historyPayload = nextMessages
         .filter((m) => m.id !== 'welcome')
         .map((m, idx, arr) => {
-          const isLastUser = idx === arr.length - 1 && m.role === 'user' && currentImage;
+          const isLastUser = idx === arr.length - 1 && m.role === 'user';
           const item = {
             role: m.role,
             text: m.text,
           };
-          if (isLastUser) {
-            item.imageBase64 = currentImage.base64;
-            item.mimeType = currentImage.mimeType;
+          if (isLastUser && activeImage) {
+            item.imageBase64 = activeImage.base64;
+            item.mimeType = activeImage.mimeType;
           }
           return item;
         });
