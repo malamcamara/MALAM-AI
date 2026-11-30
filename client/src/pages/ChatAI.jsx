@@ -1,16 +1,23 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { addDoc, collection, doc, serverTimestamp, setDoc } from 'firebase/firestore';
 import {
+  BookmarkCheck,
   Check,
   Copy,
   Download,
+  FolderHeart,
+  History,
   ImagePlus,
   Loader2,
   Mic,
+  Moon,
   Plus,
   Send,
   Sparkles,
   Square,
+  Sun,
+  UserCircle2,
+  Wand2,
   X,
 } from 'lucide-react';
 import { api } from '../services/api';
@@ -112,10 +119,20 @@ function detectStyle(text) {
   if (t.includes('anime') || t.includes('manga')) return 'anime';
   if (t.includes('cyberpunk') || t.includes('neon') || t.includes('futurista')) return 'cyberpunk';
   if (t.includes('3d') || t.includes('render') || t.includes('isométrico')) return '3d-render';
-  if (t.includes('pintura') || t.includes('aquarela') || t.includes('óleo') || t.includes('arte digital')) {
+  if (
+    t.includes('pintura') ||
+    t.includes('aquarela') ||
+    t.includes('óleo') ||
+    t.includes('arte digital')
+  ) {
     return 'pintura-digital';
   }
-  if (t.includes('minimalista') || t.includes('logo') || t.includes('ícone') || t.includes('vetor')) {
+  if (
+    t.includes('minimalista') ||
+    t.includes('logo') ||
+    t.includes('ícone') ||
+    t.includes('vetor')
+  ) {
     return 'minimalista';
   }
   return 'realista';
@@ -123,10 +140,20 @@ function detectStyle(text) {
 
 function detectAspectRatio(text) {
   const t = String(text || '').toLowerCase();
-  if (t.includes('16:9') || t.includes('horizontal') || t.includes('paisagem') || t.includes('wallpaper')) {
+  if (
+    t.includes('16:9') ||
+    t.includes('horizontal') ||
+    t.includes('paisagem') ||
+    t.includes('wallpaper')
+  ) {
     return '16:9';
   }
-  if (t.includes('9:16') || t.includes('vertical') || t.includes('story') || t.includes('telemóvel')) {
+  if (
+    t.includes('9:16') ||
+    t.includes('vertical') ||
+    t.includes('story') ||
+    t.includes('telemóvel')
+  ) {
     return '9:16';
   }
   return '1:1';
@@ -166,6 +193,11 @@ function isImageEditRequest(text, hasImage) {
 
 export default function ChatAI() {
   const { user, setAuthModalOpen } = useAuth();
+  const [theme, setTheme] = useState(() => {
+    if (typeof window === 'undefined') return 'light';
+    return localStorage.getItem('malam-theme') || 'light';
+  });
+  const [activeNav, setActiveNav] = useState('chat');
   const [messages, setMessages] = useState([
     {
       id: 'welcome',
@@ -173,6 +205,8 @@ export default function ChatAI() {
       text: 'Olá! Sou o assistente Chat IA do MALAM AI. Podes escrever, pedir imagens de qualquer estilo (realista, anime, cyberpunk, 3D, pintura, minimalista), pedir para editar uma foto anexada, gravar áudio ou analisar imagens.',
     },
   ]);
+  const [historyItems, setHistoryItems] = useState([]);
+  const [libraryImages, setLibraryImages] = useState([]);
   const [input, setInput] = useState('');
   const [attachedImage, setAttachedImage] = useState(null);
   const [loading, setLoading] = useState(false);
@@ -184,16 +218,40 @@ export default function ChatAI() {
   const [copiedId, setCopiedId] = useState(null);
   const [chatDocId, setChatDocId] = useState(null);
 
+  const chatScrollRef = useRef(null);
   const endRef = useRef(null);
   const fileInputRef = useRef(null);
+  const inputRef = useRef(null);
   const mediaRecorderRef = useRef(null);
   const streamRef = useRef(null);
   const chunksRef = useRef([]);
   const timerRef = useRef(null);
 
+  const isLight = theme === 'light';
+
+  function scrollToLatestResponse() {
+    const container = chatScrollRef.current;
+    if (container) {
+      container.scrollTop = container.scrollHeight;
+    }
+    endRef.current?.scrollIntoView({ behavior: 'auto', block: 'end' });
+  }
+
   useEffect(() => {
-    endRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages, loading, transcribing, generatingImage, attachedImage]);
+    try {
+      localStorage.setItem('malam-theme', theme);
+    } catch {}
+  }, [theme]);
+
+  useEffect(() => {
+    scrollToLatestResponse();
+    const t1 = setTimeout(scrollToLatestResponse, 120);
+    const t2 = setTimeout(scrollToLatestResponse, 400);
+    return () => {
+      clearTimeout(t1);
+      clearTimeout(t2);
+    };
+  }, [messages, loading, transcribing, generatingImage, attachedImage, activeNav]);
 
   useEffect(() => {
     return () => {
@@ -351,11 +409,32 @@ export default function ChatAI() {
   }
 
   async function persistChat(updatedMessages) {
+    const firstUserText =
+      updatedMessages.find((m) => m.role === 'user')?.text?.slice(0, 50) ||
+      'Conversa no MALAM AI';
+
+    const activeId = chatDocId || `local-${Date.now()}`;
+    setHistoryItems((prev) => {
+      const filtered = prev.filter((item) => item.id !== activeId);
+      return [
+        {
+          id: activeId,
+          title: firstUserText,
+          messages: updatedMessages.map((m) => ({
+            id: m.id,
+            role: m.role,
+            text: m.text || '',
+            imageUrl: m.imageUrl || '',
+            imageName: m.imageName || '',
+            isGeneratedImage: Boolean(m.isGeneratedImage),
+          })),
+        },
+        ...filtered,
+      ].slice(0, 20);
+    });
+
     if (!user || !db) return;
     try {
-      const title =
-        updatedMessages.find((m) => m.role === 'user')?.text?.slice(0, 50) ||
-        'Conversa no MALAM AI';
       const firestoreSafeMessages = updatedMessages.map((m) => {
         const cleanItem = {
           id: m.id,
@@ -369,7 +448,7 @@ export default function ChatAI() {
 
       if (!chatDocId) {
         const ref = await addDoc(collection(db, 'users', user.uid, 'chats'), {
-          title,
+          title: firstUserText,
           messages: firestoreSafeMessages,
           updatedAt: serverTimestamp(),
         });
@@ -377,7 +456,7 @@ export default function ChatAI() {
       } else {
         await setDoc(
           doc(db, 'users', user.uid, 'chats', chatDocId),
-          { title, messages: firestoreSafeMessages, updatedAt: serverTimestamp() },
+          { title: firstUserText, messages: firestoreSafeMessages, updatedAt: serverTimestamp() },
           { merge: true }
         );
       }
@@ -408,9 +487,7 @@ export default function ChatAI() {
       if (refined && refined.length > 4) {
         return refined.slice(0, 800);
       }
-    } catch {
-      // Fallback para o prompt direto se a otimização falhar
-    }
+    } catch {}
     return sourceImage ? `${editInstruction || rawPrompt}` : rawPrompt;
   }
 
@@ -440,6 +517,7 @@ export default function ChatAI() {
         throw new Error('O servidor não devolveu nenhuma imagem.');
       }
 
+      const imageName = `malam-ai-${imgReq.style}-${Date.now()}.jpg`;
       const botMsg = {
         id: `${Date.now()}-img`,
         role: 'model',
@@ -447,12 +525,24 @@ export default function ChatAI() {
           ? `Imagem editada (${imgReq.style}) com base no teu pedido: ${imgReq.prompt}`
           : `Imagem (${imgReq.style}) gerada para: ${imgReq.prompt}`,
         imageUrl: resolvedUrl,
-        imageName: `malam-ai-${imgReq.style}-${Date.now()}.jpg`,
+        imageName,
         isGeneratedImage: true,
       };
 
+      setLibraryImages((prev) => [
+        {
+          id: botMsg.id,
+          url: resolvedUrl,
+          title: imgReq.prompt,
+          style: imgReq.style,
+          name: imageName,
+        },
+        ...prev,
+      ]);
+
       const finalMessages = [...baseMessages, botMsg];
       setMessages(finalMessages);
+      setTimeout(scrollToLatestResponse, 80);
       await persistChat(finalMessages);
     } catch (err) {
       setError(err.message || 'Não foi possível gerar ou editar a imagem neste momento.');
@@ -467,7 +557,12 @@ export default function ChatAI() {
     const isBusy = loading || recording || transcribing || generatingImage;
     if ((!trimmed && !attachedImage) || isBusy) return;
 
+    if (typeof document !== 'undefined' && document.activeElement instanceof HTMLElement) {
+      document.activeElement.blur();
+    }
+
     setError('');
+    setActiveNav('chat');
     const currentImage = attachedImage;
     const lastImageMsg = [...messages]
       .reverse()
@@ -490,6 +585,7 @@ export default function ChatAI() {
     setMessages(nextMessages);
     setInput('');
     setAttachedImage(null);
+    setTimeout(scrollToLatestResponse, 50);
 
     if (currentImage && isImageEditRequest(trimmed, true)) {
       await handleGenerateImageInChat(
@@ -542,6 +638,7 @@ export default function ChatAI() {
       const botMsg = { id: `${Date.now()}-m`, role: 'model', text: cleanReply };
       const finalMessages = [...nextMessages, botMsg];
       setMessages(finalMessages);
+      setTimeout(scrollToLatestResponse, 80);
       await persistChat(finalMessages);
     } catch (err) {
       setError(err.message);
@@ -558,6 +655,7 @@ export default function ChatAI() {
       } catch {}
     }
     stopStreamTracks();
+    setActiveNav('chat');
     setRecording(false);
     setTranscribing(false);
     setGeneratingImage(false);
@@ -574,6 +672,24 @@ export default function ChatAI() {
     ]);
   }
 
+  function handleOpenImageMode() {
+    setActiveNav('image');
+    if (!input.trim()) {
+      setInput('gera uma imagem realista de ');
+    }
+    setTimeout(() => inputRef.current?.focus(), 50);
+  }
+
+  function handleLoadHistory(item) {
+    setActiveNav('chat');
+    setChatDocId(item.id);
+    setMessages(
+      item.messages?.length
+        ? item.messages
+        : [{ id: 'welcome', role: 'model', text: 'Conversa carregada.' }]
+    );
+  }
+
   async function handleCopy(id, text) {
     await navigator.clipboard.writeText(cleanResponseText(text));
     setCopiedId(id);
@@ -584,209 +700,547 @@ export default function ChatAI() {
   const canSend = !busy && !recording && Boolean(input.trim() || attachedImage);
 
   return (
-    <div className="mx-auto flex h-[calc(100vh-140px)] max-w-5xl flex-col px-4 py-6 sm:px-6">
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2.5">
-          <Sparkles className="h-5 w-5 text-cyan-400" />
-          <h1 className="text-xl font-bold text-white">Chat IA — MALAM AI</h1>
-        </div>
-        <div className="flex items-center gap-2">
-          {!user && (
+    <div
+      className={`mx-auto flex min-h-[calc(100dvh-110px)] max-w-6xl flex-col gap-4 px-4 py-4 md:h-[calc(100dvh-110px)] md:flex-row sm:px-6 ${
+        isLight ? 'text-slate-900' : 'text-white'
+      }`}
+    >
+      <aside
+        className={`flex w-full shrink-0 flex-col justify-between rounded-3xl border p-4 shadow-lg md:w-72 ${
+          isLight
+            ? 'border-indigo-100 bg-white/95 shadow-indigo-500/5'
+            : 'border-purple-500/25 bg-[#0D0E1A]/95 shadow-black/40'
+        }`}
+      >
+        <div className="space-y-4">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <span className="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-gradient-to-tr from-fuchsia-600 via-violet-600 to-cyan-500 text-white shadow-sm">
+                <Sparkles className="h-4 w-4" />
+              </span>
+              <div>
+                <p className="text-sm font-extrabold tracking-tight">MALAM AI</p>
+                <p
+                  className={`text-[11px] font-medium ${
+                    isLight ? 'text-violet-600' : 'text-cyan-300'
+                  }`}
+                >
+                  Estúdio Multimodal
+                </p>
+              </div>
+            </div>
+
             <button
               type="button"
-              onClick={() => setAuthModalOpen(true)}
-              className="rounded-xl border border-purple-500/30 px-3 py-2 text-xs text-purple-200 hover:bg-purple-950/40"
-            >
-              Entrar para guardar histórico
-            </button>
-          )}
-          <button
-            type="button"
-            onClick={handleNewChat}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-slate-800 px-3.5 py-2 text-xs font-semibold text-white hover:bg-slate-700"
-          >
-            <Plus className="h-4 w-4" />
-            <span>Nova conversa</span>
-          </button>
-        </div>
-      </div>
-
-      <div className="glass-card flex-1 space-y-4 overflow-y-auto rounded-2xl p-4 sm:p-6">
-        {messages.map((msg) => (
-          <div
-            key={msg.id}
-            className={`flex ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}
-          >
-            <div
-              className={`group relative max-w-[88%] rounded-2xl px-4 py-3 text-sm leading-relaxed sm:max-w-[78%] ${
-                msg.role === 'user'
-                  ? 'bg-gradient-to-r from-purple-600 to-indigo-600 text-white'
-                  : 'border border-slate-800 bg-slate-900/90 text-slate-100'
+              onClick={handleNewChat}
+              title="Nova conversa"
+              className={`inline-flex items-center gap-1 rounded-xl px-2.5 py-1.5 text-xs font-bold transition ${
+                isLight
+                  ? 'bg-gradient-to-r from-violet-600 to-fuchsia-600 text-white shadow-sm hover:opacity-95'
+                  : 'bg-slate-800 text-white hover:bg-slate-700'
               }`}
             >
-              {msg.imageUrl && (
-                <div className="relative mb-2.5">
-                  <img
-                    src={msg.imageUrl}
-                    alt={msg.imageName || 'Imagem na conversa'}
-                    className="max-h-80 rounded-xl border border-white/15 object-contain"
-                  />
-                  {msg.isGeneratedImage && (
-                    <a
-                      href={msg.imageUrl}
-                      download={msg.imageName || 'malam-ai-imagem.jpg'}
-                      title="Descarregar imagem"
-                      className="absolute bottom-2 right-2 inline-flex items-center gap-1 rounded-lg bg-slate-950/80 px-2.5 py-1.5 text-xs text-white transition hover:bg-slate-900"
-                    >
-                      <Download className="h-3.5 w-3.5 text-cyan-300" />
-                      <span>Guardar</span>
-                    </a>
-                  )}
-                </div>
-              )}
-              <p className="whitespace-pre-wrap">{msg.text}</p>
-              {msg.role === 'model' && (
-                <button
-                  type="button"
-                  onClick={() => handleCopy(msg.id, msg.text)}
-                  className="mt-2 inline-flex items-center gap-1 text-[11px] text-slate-400 hover:text-cyan-300"
-                >
-                  {copiedId === msg.id ? (
-                    <>
-                      <Check className="h-3.5 w-3.5 text-emerald-400" />
-                      <span className="text-emerald-400">Copiado</span>
-                    </>
-                  ) : (
-                    <>
-                      <Copy className="h-3.5 w-3.5" />
-                      <span>Copiar resposta</span>
-                    </>
-                  )}
-                </button>
-              )}
-            </div>
+              <Plus className="h-3.5 w-3.5" />
+              <span>Novo</span>
+            </button>
           </div>
-        ))}
 
-        {recording && (
-          <div className="flex items-center gap-2 text-xs text-rose-300">
-            <span className="h-2.5 w-2.5 rounded-full bg-rose-500 animate-ping" />
-            <span>A gravar áudio... ({recordSeconds}s) — clica no botão vermelho para parar</span>
-          </div>
-        )}
+          <nav className="space-y-1.5">
+            <button
+              type="button"
+              onClick={() => setActiveNav('chat')}
+              className={`flex w-full items-center gap-2.5 rounded-2xl px-3.5 py-2.5 text-left text-xs font-semibold transition ${
+                activeNav === 'chat'
+                  ? isLight
+                    ? 'bg-gradient-to-r from-violet-600/12 via-fuchsia-500/12 to-cyan-500/12 text-violet-700 ring-1 ring-violet-500/30'
+                    : 'bg-purple-600/25 text-cyan-200 ring-1 ring-cyan-400/30'
+                  : isLight
+                  ? 'text-slate-600 hover:bg-slate-100'
+                  : 'text-slate-300 hover:bg-slate-800/70'
+              }`}
+            >
+              <Sparkles className="h-4 w-4 text-violet-500" />
+              <span>Chat IA</span>
+            </button>
 
-        {transcribing && (
-          <div className="flex items-center gap-2 text-xs text-cyan-300">
-            <Loader2 className="h-4 w-4 animate-spin" />
-            <span>A transcrever áudio...</span>
-          </div>
-        )}
+            <button
+              type="button"
+              onClick={handleOpenImageMode}
+              className={`flex w-full items-center gap-2.5 rounded-2xl px-3.5 py-2.5 text-left text-xs font-semibold transition ${
+                activeNav === 'image'
+                  ? isLight
+                    ? 'bg-gradient-to-r from-fuchsia-600/12 to-amber-500/12 text-fuchsia-700 ring-1 ring-fuchsia-500/30'
+                    : 'bg-fuchsia-600/25 text-fuchsia-200 ring-1 ring-fuchsia-400/30'
+                  : isLight
+                  ? 'text-slate-600 hover:bg-slate-100'
+                  : 'text-slate-300 hover:bg-slate-800/70'
+              }`}
+            >
+              <Wand2 className="h-4 w-4 text-fuchsia-500" />
+              <span>Gerar Imagem</span>
+            </button>
 
-        {loading && (
-          <div className="flex items-center gap-2 text-xs text-cyan-300">
-            <Loader2 className="h-4 w-4 animate-spin" />
-            <span>A gerar resposta...</span>
-          </div>
-        )}
-
-        {generatingImage && (
-          <div className="flex items-center gap-2 text-xs text-cyan-300">
-            <Loader2 className="h-4 w-4 animate-spin" />
-            <span>A gerar / editar imagem...</span>
-          </div>
-        )}
-
-        {error && (
-          <div className="rounded-xl border border-red-500/40 bg-red-950/40 p-3 text-xs text-red-200">
-            {error}
-          </div>
-        )}
-        <div ref={endRef} />
-      </div>
-
-      {attachedImage && (
-        <div className="mt-3 flex items-center justify-between gap-3 rounded-2xl border border-cyan-500/30 bg-slate-900/90 px-4 py-2.5">
-          <div className="flex items-center gap-3 overflow-hidden">
-            <img
-              src={attachedImage.previewUrl}
-              alt={attachedImage.name}
-              className="h-12 w-12 shrink-0 rounded-lg border border-slate-700 object-cover"
-            />
-            <div className="min-w-0">
-              <p className="truncate text-xs font-semibold text-white">{attachedImage.name}</p>
-              <p className="text-[11px] text-cyan-300">
-                Imagem pronta: pergunta sobre ela ou pede uma edição (ex.: "muda o fundo para...")
-              </p>
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={clearAttachedImage}
-            title="Remover imagem"
-            className="rounded-lg border border-slate-700 p-1.5 text-slate-300 hover:border-rose-400 hover:text-rose-300"
-          >
-            <X className="h-4 w-4" />
-          </button>
+            <button
+              type="button"
+              onClick={() =>
+                setActiveNav((prev) => (prev === 'library' ? 'chat' : 'library'))
+              }
+              className={`flex w-full items-center justify-between rounded-2xl px-3.5 py-2.5 text-left text-xs font-semibold transition ${
+                activeNav === 'library'
+                  ? isLight
+                    ? 'bg-cyan-500/12 text-cyan-800 ring-1 ring-cyan-500/30'
+                    : 'bg-cyan-600/25 text-cyan-200 ring-1 ring-cyan-400/30'
+                  : isLight
+                  ? 'text-slate-600 hover:bg-slate-100'
+                  : 'text-slate-300 hover:bg-slate-800/70'
+              }`}
+            >
+              <span className="flex items-center gap-2.5">
+                <FolderHeart className="h-4 w-4 text-cyan-500" />
+                <span>Biblioteca</span>
+              </span>
+              <span
+                className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                  isLight
+                    ? 'bg-cyan-100 text-cyan-700'
+                    : 'bg-slate-800 text-cyan-300'
+                }`}
+              >
+                {libraryImages.length}
+              </span>
+            </button>
+          </nav>
         </div>
-      )}
 
-      <form onSubmit={handleSend} className="mt-3 flex gap-2.5 sm:gap-3">
-        <input
-          ref={fileInputRef}
-          type="file"
-          accept="image/*"
-          onChange={handleImageChange}
-          className="hidden"
-        />
-        <button
-          type="button"
-          onClick={() => fileInputRef.current?.click()}
-          disabled={busy || recording}
-          title="Anexar imagem"
-          className="inline-flex items-center justify-center rounded-2xl border border-purple-500/30 bg-slate-800/90 px-4 text-cyan-300 transition hover:bg-slate-700 disabled:opacity-50"
-        >
-          <ImagePlus className="h-5 w-5" />
-        </button>
-        <textarea
-          rows={2}
-          value={input}
-          onChange={(e) => setInput(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' && !e.shiftKey) {
-              e.preventDefault();
-              handleSend();
-            }
-          }}
-          placeholder={
-            recording
-              ? `A gravar (${recordSeconds}s)... fala agora`
-              : attachedImage
-              ? 'Pergunta sobre a imagem ou pede para editar (ex.: "muda o fundo para...")...'
-              : 'Pede uma imagem (realista, anime, 3D...), fala ou anexa... (Enter para enviar)'
-          }
-          className="flex-1 resize-none rounded-2xl border border-purple-500/30 bg-[#0D0E1A] px-4 py-3 text-sm text-white outline-none focus:border-cyan-400"
-        />
-        <button
-          type="button"
-          onClick={handleMicClick}
-          disabled={busy}
-          title={recording ? 'Parar gravação' : 'Gravar áudio'}
-          className={`inline-flex items-center justify-center rounded-2xl border px-4 font-semibold transition disabled:opacity-50 ${
-            recording
-              ? 'border-rose-400 bg-rose-600 text-white animate-pulse'
-              : 'border-purple-500/30 bg-slate-800/90 text-cyan-300 hover:bg-slate-700'
+        <div className="my-3 flex min-h-0 flex-1 flex-col">
+          <div
+            className={`mb-2 flex items-center gap-1.5 px-1 text-[11px] font-bold uppercase tracking-wider ${
+              isLight ? 'text-slate-500' : 'text-slate-400'
+            }`}
+          >
+            <History className="h-3.5 w-3.5 text-violet-500" />
+            <span>Histórico</span>
+          </div>
+
+          <div className="max-h-36 flex-1 space-y-1 overflow-y-auto pr-1 md:max-h-none">
+            {historyItems.length === 0 ? (
+              <p
+                className={`rounded-2xl border border-dashed px-3 py-3 text-xs ${
+                  isLight
+                    ? 'border-slate-200 bg-slate-50 text-slate-500'
+                    : 'border-slate-800 bg-slate-900/40 text-slate-400'
+                }`}
+              >
+                As tuas conversas e imagens aparecem aqui no histórico.
+              </p>
+            ) : (
+              historyItems.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => handleLoadHistory(item)}
+                  className={`w-full truncate rounded-xl px-3 py-2 text-left text-xs font-medium transition ${
+                    chatDocId === item.id
+                      ? isLight
+                        ? 'bg-violet-100/80 text-violet-900'
+                        : 'bg-purple-900/50 text-white'
+                      : isLight
+                      ? 'text-slate-700 hover:bg-slate-100'
+                      : 'text-slate-300 hover:bg-slate-800/70'
+                  }`}
+                >
+                  {item.title}
+                </button>
+              ))
+            )}
+          </div>
+        </div>
+
+        <div
+          className={`space-y-2.5 border-t pt-3 ${
+            isLight ? 'border-slate-200/80' : 'border-slate-800'
           }`}
         >
-          {recording ? <Square className="h-5 w-5" /> : <Mic className="h-5 w-5" />}
-        </button>
-        <button
-          type="submit"
-          disabled={!canSend}
-          className="inline-flex items-center justify-center rounded-2xl bg-gradient-to-r from-purple-600 to-cyan-600 px-5 font-semibold text-white transition hover:opacity-90 disabled:opacity-50"
+          <button
+            type="button"
+            onClick={() => setTheme((prev) => (prev === 'light' ? 'dark' : 'light'))}
+            className={`flex w-full items-center justify-between rounded-2xl border px-3.5 py-2 text-xs font-bold transition ${
+              isLight
+                ? 'border-fuchsia-200 bg-gradient-to-r from-amber-50 via-white to-fuchsia-50 text-slate-800 hover:border-fuchsia-300'
+                : 'border-purple-500/30 bg-slate-900 text-cyan-200 hover:bg-slate-800'
+            }`}
+          >
+            <span className="flex items-center gap-2">
+              {isLight ? (
+                <Sun className="h-4 w-4 text-amber-500" />
+              ) : (
+                <Moon className="h-4 w-4 text-cyan-400" />
+              )}
+              <span>{isLight ? 'Tema Branco' : 'Tema Escuro'}</span>
+            </span>
+            <span
+              className={`rounded-lg px-2 py-0.5 text-[10px] ${
+                isLight
+                  ? 'bg-fuchsia-600 text-white'
+                  : 'bg-cyan-500/20 text-cyan-300'
+              }`}
+            >
+              Mudar
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => !user && setAuthModalOpen(true)}
+            className={`flex w-full items-center gap-2.5 rounded-2xl border px-3.5 py-2.5 text-left transition ${
+              isLight
+                ? 'border-slate-200 bg-slate-50 text-slate-800 hover:bg-slate-100'
+                : 'border-slate-800 bg-slate-900/80 text-slate-100 hover:bg-slate-800'
+            }`}
+          >
+            <UserCircle2
+              className={`h-5 w-5 shrink-0 ${
+                isLight ? 'text-violet-600' : 'text-cyan-400'
+              }`}
+            />
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-xs font-bold">
+                {user ? user.displayName || user.email : 'Conta MALAM AI'}
+              </p>
+              <p
+                className={`truncate text-[10px] ${
+                  isLight ? 'text-slate-500' : 'text-slate-400'
+                }`}
+              >
+                {user ? 'Sessão iniciada' : 'Clica para entrar ou criar conta'}
+              </p>
+            </div>
+          </button>
+        </div>
+      </aside>
+
+      <section className="flex min-h-0 flex-1 flex-col">
+        <div
+          className={`flex h-[62dvh] flex-col overflow-hidden rounded-3xl border shadow-lg md:h-auto md:flex-1 ${
+            isLight
+              ? 'border-indigo-100 bg-white shadow-indigo-500/5'
+              : 'border-purple-500/25 bg-[#0D0E1A]/90 shadow-black/40'
+          }`}
         >
-          <Send className="h-5 w-5" />
-        </button>
-      </form>
+          <div
+            className={`flex flex-wrap items-center justify-between gap-2 border-b px-5 py-3.5 ${
+              isLight
+                ? 'border-slate-100 bg-gradient-to-r from-violet-50/70 via-white to-cyan-50/70'
+                : 'border-slate-800/80 bg-slate-900/60'
+            }`}
+          >
+            <div className="flex items-center gap-2">
+              <span className="h-2.5 w-2.5 rounded-full bg-gradient-to-r from-fuchsia-500 to-cyan-400" />
+              <h1 className="text-base font-extrabold tracking-tight">
+                {activeNav === 'library'
+                  ? 'Biblioteca de Imagens'
+                  : activeNav === 'image'
+                  ? 'Estúdio de Imagens — Todos os Estilos'
+                  : 'Chat IA — MALAM AI'}
+              </h1>
+            </div>
+            <span
+              className={`rounded-full px-3 py-1 text-[11px] font-semibold ${
+                isLight
+                  ? 'bg-violet-100 text-violet-700'
+                  : 'bg-purple-950/70 text-cyan-300'
+              }`}
+            >
+              Realista • Anime • 3D • Edição
+            </span>
+          </div>
+
+          {activeNav === 'library' ? (
+            <div className="flex-1 overflow-y-auto p-5">
+              {libraryImages.length === 0 ? (
+                <div className="flex h-full flex-col items-center justify-center text-center">
+                  <BookmarkCheck
+                    className={`mb-2 h-8 w-8 ${
+                      isLight ? 'text-violet-500' : 'text-cyan-400'
+                    }`}
+                  />
+                  <p className="text-sm font-bold">Ainda não há imagens na biblioteca</p>
+                  <p
+                    className={`mt-1 text-xs ${
+                      isLight ? 'text-slate-500' : 'text-slate-400'
+                    }`}
+                  >
+                    Pede uma imagem no chat para ela aparecer aqui automaticamente.
+                  </p>
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                  {libraryImages.map((img) => (
+                    <div
+                      key={img.id}
+                      className={`overflow-hidden rounded-2xl border ${
+                        isLight
+                          ? 'border-slate-200 bg-slate-50'
+                          : 'border-slate-800 bg-slate-900'
+                      }`}
+                    >
+                      <img
+                        src={img.url}
+                        alt={img.title}
+                        className="h-48 w-full object-cover"
+                      />
+                      <div className="flex items-center justify-between gap-2 p-3">
+                        <div className="min-w-0">
+                          <p className="truncate text-xs font-bold">{img.title}</p>
+                          <p
+                            className={`text-[10px] uppercase ${
+                              isLight ? 'text-fuchsia-600' : 'text-cyan-300'
+                            }`}
+                          >
+                            {img.style}
+                          </p>
+                        </div>
+                        <a
+                          href={img.url}
+                          download={img.name}
+                          className="inline-flex shrink-0 items-center gap-1 rounded-xl bg-gradient-to-r from-violet-600 to-fuchsia-600 px-2.5 py-1.5 text-[11px] font-bold text-white"
+                        >
+                          <Download className="h-3.5 w-3.5" />
+                          <span>Guardar</span>
+                        </a>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          ) : (
+            <div
+              ref={chatScrollRef}
+              className="flex-1 space-y-4 overflow-y-auto overscroll-contain p-4 sm:p-6"
+            >
+              {messages.map((msg) => (
+                <div
+                  key={msg.id}
+                  className={`flex ${
+                    msg.role === 'user' ? 'justify-end' : 'justify-start'
+                  }`}
+                >
+                  <div
+                    className={`group relative max-w-[88%] rounded-2xl px-4 py-3 text-sm leading-relaxed sm:max-w-[78%] ${
+                      msg.role === 'user'
+                        ? 'bg-gradient-to-r from-violet-600 via-fuchsia-600 to-indigo-600 text-white shadow-md shadow-fuchsia-600/15'
+                        : isLight
+                        ? 'border border-indigo-100 bg-slate-50/95 text-slate-800'
+                        : 'border border-slate-800 bg-slate-900/90 text-slate-100'
+                    }`}
+                  >
+                    {msg.imageUrl && (
+                      <div className="relative mb-2.5">
+                        <img
+                          src={msg.imageUrl}
+                          alt={msg.imageName || 'Imagem na conversa'}
+                          onLoad={scrollToLatestResponse}
+                          className="max-h-80 rounded-xl border border-black/10 object-contain"
+                        />
+                        {msg.isGeneratedImage && (
+                          <a
+                            href={msg.imageUrl}
+                            download={msg.imageName || 'malam-ai-imagem.jpg'}
+                            title="Descarregar imagem"
+                            className="absolute bottom-2 right-2 inline-flex items-center gap-1 rounded-lg bg-slate-950/85 px-2.5 py-1.5 text-xs font-semibold text-white transition hover:bg-slate-900"
+                          >
+                            <Download className="h-3.5 w-3.5 text-cyan-300" />
+                            <span>Guardar</span>
+                          </a>
+                        )}
+                      </div>
+                    )}
+                    <p className="whitespace-pre-wrap">{msg.text}</p>
+                    {msg.role === 'model' && (
+                      <button
+                        type="button"
+                        onClick={() => handleCopy(msg.id, msg.text)}
+                        className={`mt-2 inline-flex items-center gap-1 text-[11px] font-medium ${
+                          isLight
+                            ? 'text-slate-500 hover:text-violet-600'
+                            : 'text-slate-400 hover:text-cyan-300'
+                        }`}
+                      >
+                        {copiedId === msg.id ? (
+                          <>
+                            <Check className="h-3.5 w-3.5 text-emerald-500" />
+                            <span className="text-emerald-500">Copiado</span>
+                          </>
+                        ) : (
+                          <>
+                            <Copy className="h-3.5 w-3.5" />
+                            <span>Copiar resposta</span>
+                          </>
+                        )}
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ))}
+
+              {recording && (
+                <div className="flex items-center gap-2 text-xs font-semibold text-rose-500">
+                  <span className="h-2.5 w-2.5 animate-ping rounded-full bg-rose-500" />
+                  <span>
+                    A gravar áudio... ({recordSeconds}s) — clica no botão vermelho para parar
+                  </span>
+                </div>
+              )}
+
+              {transcribing && (
+                <div
+                  className={`flex items-center gap-2 text-xs font-semibold ${
+                    isLight ? 'text-violet-600' : 'text-cyan-300'
+                  }`}
+                >
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  <span>A transcrever áudio...</span>
+                </div>
+              )}
+
+              {loading && (
+                <div
+                  className={`flex items-center gap-2 text-xs font-semibold ${
+                    isLight ? 'text-violet-600' : 'text-cyan-300'
+                  }`}
+                >
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  <span>A gerar resposta...</span>
+                </div>
+              )}
+
+              {generatingImage && (
+                <div
+                  className={`flex items-center gap-2 text-xs font-semibold ${
+                    isLight ? 'text-fuchsia-600' : 'text-cyan-300'
+                  }`}
+                >
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  <span>A gerar / editar imagem...</span>
+                </div>
+              )}
+
+              {error && (
+                <div className="rounded-xl border border-red-400/50 bg-red-500/10 p-3 text-xs font-medium text-red-500">
+                  {error}
+                </div>
+              )}
+              <div ref={endRef} />
+            </div>
+          )}
+        </div>
+
+        {attachedImage && (
+          <div
+            className={`mt-3 flex items-center justify-between gap-3 rounded-2xl border px-4 py-2.5 ${
+              isLight
+                ? 'border-fuchsia-200 bg-white shadow-sm'
+                : 'border-cyan-500/30 bg-slate-900/90'
+            }`}
+          >
+            <div className="flex items-center gap-3 overflow-hidden">
+              <img
+                src={attachedImage.previewUrl}
+                alt={attachedImage.name}
+                className="h-12 w-12 shrink-0 rounded-lg border border-slate-300/50 object-cover"
+              />
+              <div className="min-w-0">
+                <p className="truncate text-xs font-bold">{attachedImage.name}</p>
+                <p
+                  className={`text-[11px] ${
+                    isLight ? 'text-fuchsia-600' : 'text-cyan-300'
+                  }`}
+                >
+                  Pergunta sobre a imagem ou pede para editar (ex.: &quot;muda o fundo para...&quot;)
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={clearAttachedImage}
+              title="Remover imagem"
+              className="rounded-lg border border-slate-300/50 p-1.5 text-slate-500 hover:border-rose-400 hover:text-rose-500"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+        )}
+
+        <form onSubmit={handleSend} className="mt-3 flex gap-2.5 sm:gap-3">
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="image/*"
+            onChange={handleImageChange}
+            className="hidden"
+          />
+          <button
+            type="button"
+            onClick={() => fileInputRef.current?.click()}
+            disabled={busy || recording}
+            title="Anexar imagem"
+            className={`inline-flex items-center justify-center rounded-2xl border px-4 transition disabled:opacity-50 ${
+              isLight
+                ? 'border-violet-200 bg-white text-violet-600 hover:bg-violet-50'
+                : 'border-purple-500/30 bg-slate-800/90 text-cyan-300 hover:bg-slate-700'
+            }`}
+          >
+            <ImagePlus className="h-5 w-5" />
+          </button>
+          <textarea
+            ref={inputRef}
+            rows={2}
+            value={input}
+            onChange={(e) => setInput(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && !e.shiftKey) {
+                e.preventDefault();
+                handleSend();
+              }
+            }}
+            placeholder={
+              recording
+                ? `A gravar (${recordSeconds}s)... fala agora`
+                : attachedImage
+                ? 'Pergunta sobre a imagem ou pede para editar...'
+                : 'Pede uma imagem (realista, anime, 3D...), fala ou anexa... (Enter para enviar)'
+            }
+            className={`flex-1 resize-none rounded-2xl border px-4 py-3 text-sm outline-none transition ${
+              isLight
+                ? 'border-indigo-200 bg-white text-slate-900 placeholder:text-slate-400 focus:border-fuchsia-500'
+                : 'border-purple-500/30 bg-[#0D0E1A] text-white placeholder:text-slate-500 focus:border-cyan-400'
+            }`}
+          />
+          <button
+            type="button"
+            onClick={handleMicClick}
+            disabled={busy}
+            title={recording ? 'Parar gravação' : 'Gravar áudio'}
+            className={`inline-flex items-center justify-center rounded-2xl border px-4 font-semibold transition disabled:opacity-50 ${
+              recording
+                ? 'animate-pulse border-rose-400 bg-rose-600 text-white'
+                : isLight
+                ? 'border-violet-200 bg-white text-violet-600 hover:bg-violet-50'
+                : 'border-purple-500/30 bg-slate-800/90 text-cyan-300 hover:bg-slate-700'
+            }`}
+          >
+            {recording ? <Square className="h-5 w-5" /> : <Mic className="h-5 w-5" />}
+          </button>
+          <button
+            type="submit"
+            disabled={!canSend}
+            className="inline-flex items-center justify-center rounded-2xl bg-gradient-to-r from-violet-600 via-fuchsia-600 to-cyan-500 px-5 font-semibold text-white shadow-md shadow-fuchsia-600/20 transition hover:opacity-95 disabled:opacity-50"
+          >
+            <Send className="h-5 w-5" />
+          </button>
+        </form>
+      </section>
     </div>
   );
 }
