@@ -1,4 +1,9 @@
-const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3001';
+const DEFAULT_API_URL =
+  typeof window !== 'undefined' && window.location.hostname === 'localhost'
+    ? 'http://localhost:3001'
+    : 'https://malam-ai.onrender.com';
+
+const API_URL = (import.meta.env.VITE_API_URL || DEFAULT_API_URL).replace(/\/+$/, '');
 
 async function request(path, options = {}) {
   const res = await fetch(`${API_URL}${path}`, {
@@ -18,6 +23,12 @@ export const api = {
     request('/api/chat', {
       method: 'POST',
       body: JSON.stringify({ messages }),
+    }),
+
+  transcribeAudio: (audioBase64, mimeType) =>
+    request('/api/transcribe', {
+      method: 'POST',
+      body: JSON.stringify({ audioBase64, mimeType }),
     }),
 
   generateImage: (payload) =>
