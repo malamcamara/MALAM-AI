@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { addDoc, collection, doc, serverTimestamp, setDoc } from 'firebase/firestore';
-import { Check, Copy, Loader2, Plus, Send, Sparkles } from 'lucide-react';
+import { Check, Copy, Loader2, Mic, MicOff, Plus, Send, Sparkles } from 'lucide-react';
 import { api } from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import { db } from '../firebase';
@@ -26,14 +26,73 @@ export default function ChatAI() {
   ]);
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
+  const [listening, setListening] = useState(false);
   const [error, setError] = useState('');
   const [copiedId, setCopiedId] = useState(null);
   const [chatDocId, setChatDocId] = useState(null);
   const endRef = useRef(null);
+  const recognitionRef = useRef(null);
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages, loading]);
+
+  useEffect(() => {
+    return () => {
+      recognitionRef.current?.stop();
+    };
+  }, []);
+
+  function handleToggleMic() {
+    setError('');
+
+    if (listening) {
+      recognitionRef.current?.stop();
+      setListening(false);
+      return;
+    }
+
+    const SpeechRecognition =
+      window.SpeechRecognition || window.webkitSpeechRecognition;
+
+    if (!SpeechRecognition) {
+      setError('O teu navegador não suporta reconhecimento de voz. Experimenta no Chrome ou Edge.');
+      return;
+    }
+
+    const recognition = new SpeechRecognition();
+    recognition.lang = 'pt-PT';
+    recognition.interimResults = false;
+    recognition.continuous = false;
+
+    recognition.onstart = () => {
+      setListening(true);
+    };
+
+    recognition.onresult = (event) => {
+      const lastResult = event.results[event.results.length - 1];
+      const transcript = lastResult?.[0]?.transcript?.trim();
+      if (transcript) {
+        setInput((prev) => (prev ? `${prev} ${transcript}` : transcript));
+      }
+    };
+
+    recognition.onerror = (event) => {
+      setListening(false);
+      if (event.error === 'not-allowed') {
+        setError('Permissão do microfone negada. Ativa o acesso ao microfone no navegador.');
+      } else if (event.error !== 'no-speech') {
+        setError('Não foi possível captar o áudio. Tenta novamente.');
+      }
+    };
+
+    recognition.onend = () => {
+      setListening(false);
+    };
+
+    recognitionRef.current = recognition;
+    recognition.start();
+  }
 
   async function persistChat(updatedMessages) {
     if (!user || !db) return;
@@ -64,6 +123,11 @@ export default function ChatAI() {
     const trimmed = input.trim();
     if (!trimmed || loading) return;
 
+    if (listening) {
+      recognitionRef.current?.stop();
+      setListening(false);
+    }
+
     setError('');
     const userMsg = { id: `${Date.now()}-u`, role: 'user', text: trimmed };
     const nextMessages = [...messages, userMsg];
@@ -90,6 +154,8 @@ export default function ChatAI() {
   }
 
   function handleNewChat() {
+    recognitionRef.current?.stop();
+    setListening(false);
     setChatDocId(null);
     setError('');
     setMessages([
@@ -187,7 +253,7 @@ export default function ChatAI() {
         <div ref={endRef} />
       </div>
 
-      <form onSubmit={handleSend} className="mt-4 flex gap-3">
+      <form onSubmit={handleSend} className="mt-4 flex gap-2.5 sm:gap-3">
         <textarea
           rows={2}
           value={input}
@@ -198,9 +264,26 @@ export default function ChatAI() {
               handleSend();
             }
           }}
-          placeholder="Escreve a tua mensagem... (Enter para enviar)"
+          placeholder={
+            listening
+              ? 'A ouvir... fala agora'
+              : 'Escreve ou fala a tua mensagem... (Enter para enviar)'
+          }
           className="flex-1 resize-none rounded-2xl border border-purple-500/30 bg-[#0D0E1A] px-4 py-3 text-sm text-white outline-none focus:border-cyan-400"
         />
+        <button
+          type="button"
+          onClick={handleToggleMic}
+          disabled={loading}
+          title={listening ? 'Parar gravação' : 'Falar mensagem'}
+          className={`inline-flex items-center justify-center rounded-2xl border px-4 font-semibold transition disabled:opacity-50 ${
+            listening
+              ? 'border-red-400 bg-red-600/90 text-white animate-pulse'
+              : 'border-purple-500/30 bg-slate-800/90 text-cyan-300 hover:bg-slate-700'
+          }`}
+        >
+          {listening ? <MicOff className="h-5 w-5" /> : <Mic className="h-5 w-5" />}
+        </button>
         <button
           type="submit"
           disabled={loading || !input.trim()}
