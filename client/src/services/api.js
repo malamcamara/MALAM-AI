@@ -1,3 +1,10 @@
+const API_BASE_URL = (import.meta.env.VITE_API_URL || '').replace(/\/+$/, '');
+
+function buildApiUrl(path) {
+  const cleanPath = path.startsWith('/') ? path : `/${path}`;
+  return API_BASE_URL ? `${API_BASE_URL}${cleanPath}` : cleanPath;
+}
+
 async function parseResponseBody(response, fallbackError) {
   const rawText = await response.text();
   let data = {};
@@ -19,7 +26,7 @@ async function parseResponseBody(response, fallbackError) {
 
 export const api = {
   async chat(messages) {
-    const response = await fetch('/api/chat', {
+    const response = await fetch(buildApiUrl('/api/chat'), {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -31,7 +38,7 @@ export const api = {
   },
 
   async transcribeAudio(audioBase64, mimeType = 'audio/webm') {
-    const response = await fetch('/api/transcribe-audio', {
+    const response = await fetch(buildApiUrl('/api/transcribe-audio'), {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -43,7 +50,7 @@ export const api = {
   },
 
   async generateImage({ prompt, style = 'realista', aspectRatio = '1:1' }) {
-    const response = await fetch('/api/generate-image', {
+    const response = await fetch(buildApiUrl('/api/generate-image'), {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -60,7 +67,7 @@ export const api = {
 
   async searchImage(query) {
     const response = await fetch(
-      `/api/search-image?q=${encodeURIComponent(String(query || '').trim())}`
+      buildApiUrl(`/api/search-image?q=${encodeURIComponent(String(query || '').trim())}`)
     );
 
     return parseResponseBody(response, 'Erro ao pesquisar imagem.');
