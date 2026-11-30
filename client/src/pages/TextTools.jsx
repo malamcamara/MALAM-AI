@@ -13,7 +13,19 @@ const LANGS = [
   'Japonês',
 ];
 
+function cleanResponseText(text) {
+  if (typeof text !== 'string') return '';
+  return text
+    .replace(/\*+/g, '')
+    .replace(/^\s*#{1,6}\s*/gm, '')
+    .replace(/^\s*[-*_]{3,}\s*$/gm, '')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
+
 export default function TextTools({ mode }) {
+  const activeMode = ['writer', 'translator', 'ideas'].includes(mode) ? mode : 'writer';
+
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [result, setResult] = useState('');
@@ -40,21 +52,21 @@ export default function TextTools({ mode }) {
 
     try {
       let payload;
-      if (mode === 'writer') {
+      if (activeMode === 'writer') {
         payload = {
           category: writerCat,
           tone: writerTone,
           topic: writerTopic,
           details: writerDetails,
         };
-      } else if (mode === 'translator') {
+      } else if (activeMode === 'translator') {
         payload = { sourceLang, targetLang, text: translateText };
       } else {
         payload = { category: ideaCat, area: ideaArea, budget: ideaBudget };
       }
 
-      const data = await api.runTool(mode, payload);
-      setResult(data.result);
+      const data = await api.runTool(activeMode, payload);
+      setResult(cleanResponseText(data.result));
     } catch (err) {
       setError(err.message);
     } finally {
@@ -64,7 +76,7 @@ export default function TextTools({ mode }) {
 
   async function handleCopy() {
     if (!result) return;
-    await navigator.clipboard.writeText(result);
+    await navigator.clipboard.writeText(cleanResponseText(result));
     setCopied(true);
     setTimeout(() => setCopied(false), 1800);
   }
@@ -77,9 +89,9 @@ export default function TextTools({ mode }) {
   }
 
   const header =
-    mode === 'writer'
+    activeMode === 'writer'
       ? { title: 'Escritor IA', icon: PenTool, desc: 'Cria emails, currículos, cartas e textos com IA.' }
-      : mode === 'translator'
+      : activeMode === 'translator'
       ? { title: 'Tradutor IA', icon: Languages, desc: 'Traduz textos mantendo contexto e fluidez.' }
       : { title: 'Gerador de Ideias', icon: Lightbulb, desc: 'Ideias práticas para negócios, apps e projetos.' };
 
@@ -97,7 +109,7 @@ export default function TextTools({ mode }) {
 
       <div className="grid gap-8 lg:grid-cols-2">
         <form onSubmit={handleRun} className="glass-card space-y-4 rounded-2xl p-6">
-          {mode === 'writer' && (
+          {activeMode === 'writer' && (
             <>
               <div className="grid gap-3 sm:grid-cols-2">
                 <div>
@@ -145,7 +157,7 @@ export default function TextTools({ mode }) {
             </>
           )}
 
-          {mode === 'translator' && (
+          {activeMode === 'translator' && (
             <>
               <div className="flex items-center gap-2">
                 <select
@@ -186,7 +198,7 @@ export default function TextTools({ mode }) {
             </>
           )}
 
-          {mode === 'ideas' && (
+          {activeMode === 'ideas' && (
             <>
               <div>
                 <label className="mb-1 block text-xs text-slate-300">Categoria</label>
