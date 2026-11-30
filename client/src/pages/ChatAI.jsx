@@ -1,6 +1,17 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { addDoc, collection, doc, serverTimestamp, setDoc } from 'firebase/firestore';
-import { Check, Copy, Loader2, Mic, Plus, Send, Sparkles, Square } from 'lucide-react';
+import {
+  Check,
+  Copy,
+  ImagePlus,
+  Loader2,
+  Mic,
+  Plus,
+  Send,
+  Sparkles,
+  Square,
+  X,
+} from 'lucide-react';
 import { api } from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import { db } from '../firebase';
@@ -13,11 +24,6 @@ function cleanResponseText(text) {
     .replace(/^\s*[-*_]{3,}\s*$/gm, '')
     .replace(/\n{3,}/g, '\n\n')
     .trim();
-}
-
-function getBaseUrl() {
-  const raw = import.meta.env.VITE_API_URL || 'https://malam-ai.onrender.com';
-  return raw.replace(/\/+$/, '');
 }
 
 function blobToBase64(blob) {
@@ -33,16 +39,26 @@ function blobToBase64(blob) {
   });
 }
 
+function fileToDataUrl(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onloadend = () => resolve(String(reader.result || ''));
+    reader.onerror = reject;
+    reader.readAsDataURL(file);
+  });
+}
+
 export default function ChatAI() {
   const { user, setAuthModalOpen } = useAuth();
   const [messages, setMessages] = useState([
     {
       id: 'welcome',
       role: 'model',
-      text: 'Olá! Sou o assistente Chat IA do MALAM AI. Em que posso ajudar hoje?',
+      text: 'Olá! Sou o assistente Chat IA do MALAM AI. Podes escrever, gravar áudio ou anexar uma imagem para analisar.',
     },
   ]);
   const [input, setInput] = useState('');
+  const [attachedImage, setAttachedImage] = useState(null);
   const [loading, setLoading] = useState(false);
   const [recording, setRecording] = useState(false);
   const [transcribing, setTranscribing] = useState(false);
@@ -52,6 +68,7 @@ export default function ChatAI() {
   const [chatDocId, setChatDocId] = useState(null);
 
   const endRef = useRef(null);
+  const fileInputRef = useRef(null);
   const mediaRecorderRef = useRef(null);
   const streamRef = useRef(null);
   const chunksRef = useRef([]);
@@ -59,7 +76,7 @@ export default function ChatAI() {
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages, loading, transcribing]);
+  }, [messages, loading, transcribing, attachedImage]);
 
   useEffect(() => {
     return () => {
@@ -78,36 +95,58 @@ export default function ChatAI() {
     streamRef.current = null;
   }
 
+  async function handleImageChange(e) {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+
+    setError('');
+
+    if (!file.type.startsWith('image/')) {
+      setError('Seleciona um ficheiro de imagem válido (PNG, JPG, WEBP, etc.).');
+      return;
+    }
+
+    const maxBytes = 8 * 1024 * 1024;
+    if (file.size > maxBytes) {
+      setError('A imagem é demasiado grande (máximo de 8 MB).');
+      return;
+    }
+
+    try {
+      const dataUrl = await fileToDataUrl(file);
+      const base64 = dataUrl.includes(',') ? dataUrl.split(',')[1] : '';
+      if (!base64) {
+        throw new Error('Não foi possível ler a imagem.');
+      }
+      setAttachedImage({
+        name: file.name,
+        mimeType: file.type || 'image/jpeg',
+        base64,
+        previewUrl: dataUrl,
+      });
+    } catch (err) {
+      setError(err.message || 'Erro ao carregar a imagem.');
+    }
+  }
+
+  function clearAttachedImage() {
+    setAttachedImage(null);
+  }
+
   async function transcribeAudioBlob(blob, mimeType) {
     setTranscribing(true);
     setError('');
     try {
       const base64Audio = await blobToBase64(blob);
-      const endpoint = `${getBaseUrl()}/api/transcribe`;
-
-      const res = await fetch(endpoint, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          audioBase64: base64Audio,
-          mimeType: mimeType || blob.type || 'audio/webm',
-        }),
-      });
-
-      const data = await res.json().catch(() => ({}));
-
-      if (!res.ok) {
-        throw new Error(
-          data.error ||
-            'A rota /api/transcribe ainda não está configurada no backend.'
-        );
-      }
-
+      const data = await api.transcribeAudio(
+        base64Audio,
+        mimeType || blob.type || 'audio/webm'
+      );
       const transcript = cleanResponseText(data.text || data.transcript || '');
       if (!transcript) {
         throw new Error('Não foi possível entender o áudio. Tenta falar mais perto do microfone.');
       }
-
       setInput((prev) => (prev ? `${prev} ${transcript}` : transcript));
     } catch (err) {
       setError(err.message || 'Erro ao transcrever o áudio.');
@@ -202,18 +241,31 @@ export default function ChatAI() {
     if (!user || !db) return;
     try {
       const title =
-        updatedMessages.find((m) => m.role === 'user')?.text?.slice(0, 50) || 'Nova conversa';
+        updatedMessages.find((m) => m.role === 'user')?.text?.slice(0, 50) ||
+        'Conversa com imagem';
+      const firestoreSafeMessages = updatedMessages.map((m) => {
+        const cleanItem = {
+          id: m.id,
+          role: m.role,
+          text: m.text || '',
+        };
+        if (m.imageName) {
+          cleanItem.imageName = m.imageName;
+        }
+        return cleanItem;
+      });
+
       if (!chatDocId) {
         const ref = await addDoc(collection(db, 'users', user.uid, 'chats'), {
           title,
-          messages: updatedMessages,
+          messages: firestoreSafeMessages,
           updatedAt: serverTimestamp(),
         });
         setChatDocId(ref.id);
       } else {
         await setDoc(
           doc(db, 'users', user.uid, 'chats', chatDocId),
-          { title, messages: updatedMessages, updatedAt: serverTimestamp() },
+          { title, messages: firestoreSafeMessages, updatedAt: serverTimestamp() },
           { merge: true }
         );
       }
@@ -225,19 +277,42 @@ export default function ChatAI() {
   async function handleSend(e) {
     e?.preventDefault();
     const trimmed = input.trim();
-    if (!trimmed || loading || recording || transcribing) return;
+    if ((!trimmed && !attachedImage) || loading || recording || transcribing) return;
 
     setError('');
-    const userMsg = { id: `${Date.now()}-u`, role: 'user', text: trimmed };
+    const currentImage = attachedImage;
+    const displayText =
+      trimmed || (currentImage ? 'Analisa esta imagem e descreve o que vês.' : '');
+
+    const userMsg = {
+      id: `${Date.now()}-u`,
+      role: 'user',
+      text: displayText,
+      imageUrl: currentImage?.previewUrl || '',
+      imageName: currentImage?.name || '',
+    };
+
     const nextMessages = [...messages, userMsg];
     setMessages(nextMessages);
     setInput('');
+    setAttachedImage(null);
     setLoading(true);
 
     try {
       const historyPayload = nextMessages
         .filter((m) => m.id !== 'welcome')
-        .map((m) => ({ role: m.role, text: m.text }));
+        .map((m, idx, arr) => {
+          const isLastUser = idx === arr.length - 1 && m.role === 'user' && currentImage;
+          const item = {
+            role: m.role,
+            text: m.text,
+          };
+          if (isLastUser) {
+            item.imageBase64 = currentImage.base64;
+            item.mimeType = currentImage.mimeType;
+          }
+          return item;
+        });
 
       const data = await api.chat(historyPayload);
       const cleanReply = cleanResponseText(data.reply);
@@ -263,6 +338,7 @@ export default function ChatAI() {
     setRecording(false);
     setTranscribing(false);
     setRecordSeconds(0);
+    setAttachedImage(null);
     setChatDocId(null);
     setError('');
     setMessages([
@@ -281,6 +357,7 @@ export default function ChatAI() {
   }
 
   const busy = loading || transcribing;
+  const canSend = !busy && !recording && Boolean(input.trim() || attachedImage);
 
   return (
     <div className="mx-auto flex h-[calc(100vh-140px)] max-w-5xl flex-col px-4 py-6 sm:px-6">
@@ -323,6 +400,13 @@ export default function ChatAI() {
                   : 'border border-slate-800 bg-slate-900/90 text-slate-100'
               }`}
             >
+              {msg.imageUrl && (
+                <img
+                  src={msg.imageUrl}
+                  alt={msg.imageName || 'Imagem enviada'}
+                  className="mb-2.5 max-h-64 rounded-xl border border-white/15 object-contain"
+                />
+              )}
               <p className="whitespace-pre-wrap">{msg.text}</p>
               {msg.role === 'model' && (
                 <button
@@ -376,7 +460,47 @@ export default function ChatAI() {
         <div ref={endRef} />
       </div>
 
-      <form onSubmit={handleSend} className="mt-4 flex gap-2.5 sm:gap-3">
+      {attachedImage && (
+        <div className="mt-3 flex items-center justify-between gap-3 rounded-2xl border border-cyan-500/30 bg-slate-900/90 px-4 py-2.5">
+          <div className="flex items-center gap-3 overflow-hidden">
+            <img
+              src={attachedImage.previewUrl}
+              alt={attachedImage.name}
+              className="h-12 w-12 shrink-0 rounded-lg border border-slate-700 object-cover"
+            />
+            <div className="min-w-0">
+              <p className="truncate text-xs font-semibold text-white">{attachedImage.name}</p>
+              <p className="text-[11px] text-cyan-300">Imagem pronta para enviar com a mensagem</p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={clearAttachedImage}
+            title="Remover imagem"
+            className="rounded-lg border border-slate-700 p-1.5 text-slate-300 hover:border-rose-400 hover:text-rose-300"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+      )}
+
+      <form onSubmit={handleSend} className="mt-3 flex gap-2.5 sm:gap-3">
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept="image/*"
+          onChange={handleImageChange}
+          className="hidden"
+        />
+        <button
+          type="button"
+          onClick={() => fileInputRef.current?.click()}
+          disabled={busy || recording}
+          title="Anexar imagem"
+          className="inline-flex items-center justify-center rounded-2xl border border-purple-500/30 bg-slate-800/90 px-4 text-cyan-300 transition hover:bg-slate-700 disabled:opacity-50"
+        >
+          <ImagePlus className="h-5 w-5" />
+        </button>
         <textarea
           rows={2}
           value={input}
@@ -390,7 +514,9 @@ export default function ChatAI() {
           placeholder={
             recording
               ? `A gravar (${recordSeconds}s)... fala agora`
-              : 'Escreve ou grava áudio... (Enter para enviar)'
+              : attachedImage
+              ? 'Escreve uma pergunta sobre a imagem ou clica em enviar...'
+              : 'Escreve, fala ou anexa uma imagem... (Enter para enviar)'
           }
           className="flex-1 resize-none rounded-2xl border border-purple-500/30 bg-[#0D0E1A] px-4 py-3 text-sm text-white outline-none focus:border-cyan-400"
         />
@@ -409,7 +535,7 @@ export default function ChatAI() {
         </button>
         <button
           type="submit"
-          disabled={busy || recording || !input.trim()}
+          disabled={!canSend}
           className="inline-flex items-center justify-center rounded-2xl bg-gradient-to-r from-purple-600 to-cyan-600 px-5 font-semibold text-white transition hover:opacity-90 disabled:opacity-50"
         >
           <Send className="h-5 w-5" />
