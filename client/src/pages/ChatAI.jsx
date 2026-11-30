@@ -27,6 +27,7 @@ export default function ChatAI() {
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
   const [listening, setListening] = useState(false);
+  const [micStatus, setMicStatus] = useState('');
   const [error, setError] = useState('');
   const [copiedId, setCopiedId] = useState(null);
   const [chatDocId, setChatDocId] = useState(null);
@@ -39,16 +40,22 @@ export default function ChatAI() {
 
   useEffect(() => {
     return () => {
-      recognitionRef.current?.stop();
+      try {
+        recognitionRef.current?.abort();
+      } catch {}
     };
   }, []);
 
   function handleToggleMic() {
     setError('');
+    setMicStatus('');
 
     if (listening) {
-      recognitionRef.current?.stop();
+      try {
+        recognitionRef.current?.stop();
+      } catch {}
       setListening(false);
+      setMicStatus('Gravação parada.');
       return;
     }
 
@@ -56,42 +63,72 @@ export default function ChatAI() {
       window.SpeechRecognition || window.webkitSpeechRecognition;
 
     if (!SpeechRecognition) {
-      setError('O teu navegador não suporta reconhecimento de voz. Experimenta no Chrome ou Edge.');
+      const msg = 'Este navegador não suporta reconhecimento de voz. Tenta usar Google Chrome ou Microsoft Edge.';
+      setError(msg);
       return;
     }
 
-    const recognition = new SpeechRecognition();
-    recognition.lang = 'pt-PT';
-    recognition.interimResults = false;
-    recognition.continuous = false;
+    try {
+      const recognition = new SpeechRecognition();
+      recognition.lang = 'pt-PT';
+      recognition.interimResults = true;
+      recognition.continuous = false;
+      recognition.maxAlternatives = 1;
 
-    recognition.onstart = () => {
-      setListening(true);
-    };
+      setMicStatus('A pedir acesso ao microfone...');
 
-    recognition.onresult = (event) => {
-      const lastResult = event.results[event.results.length - 1];
-      const transcript = lastResult?.[0]?.transcript?.trim();
-      if (transcript) {
-        setInput((prev) => (prev ? `${prev} ${transcript}` : transcript));
-      }
-    };
+      recognition.onstart = () => {
+        setListening(true);
+        setMicStatus('A ouvir... fala agora.');
+      };
 
-    recognition.onerror = (event) => {
+      recognition.onresult = (event) => {
+        let finalTranscript = '';
+        for (let i = event.resultIndex; i < event.results.length; i += 1) {
+          if (event.results[i].isFinal) {
+            finalTranscript += `${event.results[i][0].transcript} `;
+          }
+        }
+        const cleaned = finalTranscript.trim();
+        if (cleaned) {
+          setInput((prev) => (prev ? `${prev} ${cleaned}` : cleaned));
+          setMicStatus('Texto captado.');
+        }
+      };
+
+      recognition.onerror = (event) => {
+        console.error('Erro SpeechRecognition:', event.error);
+        setListening(false);
+        setMicStatus('');
+
+        if (event.error === 'not-allowed' || event.error === 'service-not-allowed') {
+          setError('Permissão do microfone negada ou bloqueada. Clica no ícone ao lado do endereço do site e permite o microfone.');
+        } else if (event.error === 'no-speech') {
+          setError('Não foi detetada fala. Clica no microfone novamente e fala mais perto do microfone.');
+        } else if (event.error === 'audio-capture') {
+          setError('Nenhum microfone foi encontrado neste dispositivo.');
+        } else if (event.error === 'network') {
+          setError('Erro de rede no serviço de reconhecimento de voz. Verifica a ligação e tenta de novo.');
+        } else {
+          setError(`Erro no microfone (${event.error}). Tenta novamente.`);
+        }
+      };
+
+      recognition.onend = () => {
+        setListening(false);
+        setTimeout(() => {
+          setMicStatus('');
+        }, 2000);
+      };
+
+      recognitionRef.current = recognition;
+      recognition.start();
+    } catch (err) {
+      console.error('Falha ao iniciar SpeechRecognition:', err);
       setListening(false);
-      if (event.error === 'not-allowed') {
-        setError('Permissão do microfone negada. Ativa o acesso ao microfone no navegador.');
-      } else if (event.error !== 'no-speech') {
-        setError('Não foi possível captar o áudio. Tenta novamente.');
-      }
-    };
-
-    recognition.onend = () => {
-      setListening(false);
-    };
-
-    recognitionRef.current = recognition;
-    recognition.start();
+      setMicStatus('');
+      setError('Não foi possível iniciar o microfone neste navegador.');
+    }
   }
 
   async function persistChat(updatedMessages) {
@@ -124,10 +161,13 @@ export default function ChatAI() {
     if (!trimmed || loading) return;
 
     if (listening) {
-      recognitionRef.current?.stop();
+      try {
+        recognitionRef.current?.stop();
+      } catch {}
       setListening(false);
     }
 
+    setMicStatus('');
     setError('');
     const userMsg = { id: `${Date.now()}-u`, role: 'user', text: trimmed };
     const nextMessages = [...messages, userMsg];
@@ -154,8 +194,11 @@ export default function ChatAI() {
   }
 
   function handleNewChat() {
-    recognitionRef.current?.stop();
+    try {
+      recognitionRef.current?.abort();
+    } catch {}
     setListening(false);
+    setMicStatus('');
     setChatDocId(null);
     setError('');
     setMessages([
@@ -242,6 +285,12 @@ export default function ChatAI() {
           <div className="flex items-center gap-2 text-xs text-cyan-300">
             <Loader2 className="h-4 w-4 animate-spin" />
             <span>A gerar resposta...</span>
+          </div>
+        )}
+
+        {micStatus && !error && (
+          <div className="rounded-xl border border-cyan-500/30 bg-cyan-950/30 p-2.5 text-xs text-cyan-200">
+            {micStatus}
           </div>
         )}
 
