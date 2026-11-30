@@ -5,6 +5,11 @@ import { api } from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import { db } from '../firebase';
 
+function cleanAsterisks(text) {
+  if (typeof text !== 'string') return '';
+  return text.replace(/\*+/g, '');
+}
+
 export default function ChatAI() {
   const { user, setAuthModalOpen } = useAuth();
   const [messages, setMessages] = useState([
@@ -67,7 +72,8 @@ export default function ChatAI() {
         .map((m) => ({ role: m.role, text: m.text }));
 
       const data = await api.chat(historyPayload);
-      const botMsg = { id: `${Date.now()}-m`, role: 'model', text: data.reply };
+      const cleanReply = cleanAsterisks(data.reply);
+      const botMsg = { id: `${Date.now()}-m`, role: 'model', text: cleanReply };
       const finalMessages = [...nextMessages, botMsg];
       setMessages(finalMessages);
       await persistChat(finalMessages);
@@ -91,7 +97,7 @@ export default function ChatAI() {
   }
 
   async function handleCopy(id, text) {
-    await navigator.clipboard.writeText(text);
+    await navigator.clipboard.writeText(cleanAsterisks(text));
     setCopiedId(id);
     setTimeout(() => setCopiedId(null), 1800);
   }
