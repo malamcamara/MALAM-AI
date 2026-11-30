@@ -1,4 +1,3 @@
-// 4. FERRAMENTAS DE TEXTO
 app.post('/api/tool', aiLimiter, async (req, res) => {
   try {
     const body = req.body || {};
