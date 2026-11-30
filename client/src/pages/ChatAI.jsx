@@ -39,11 +39,69 @@ function blobToBase64(blob) {
   });
 }
 
-function fileToDataUrl(file) {
+function prepareImageFile(file, maxDimension = 1280, quality = 0.82) {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
-    reader.onloadend = () => resolve(String(reader.result || ''));
-    reader.onerror = reject;
+    reader.onerror = () => reject(new Error('Não foi possível ler o ficheiro de imagem.'));
+    reader.onload = () => {
+      const dataUrl = String(reader.result || '');
+      const img = new Image();
+      img.onerror = () => {
+        const base64 = dataUrl.includes(',') ? dataUrl.split(',')[1] : '';
+        if (!base64) {
+          reject(new Error('Imagem inválida.'));
+          return;
+        }
+        resolve({
+          mimeType: file.type || 'image/jpeg',
+          base64,
+          previewUrl: dataUrl,
+        });
+      };
+      img.onload = () => {
+        let { width, height } = img;
+        if (width > maxDimension || height > maxDimension) {
+          if (width >= height) {
+            height = Math.round((height * maxDimension) / width);
+            width = maxDimension;
+          } else {
+            width = Math.round((width * maxDimension) / height);
+            height = maxDimension;
+          }
+        }
+
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          const base64 = dataUrl.includes(',') ? dataUrl.split(',')[1] : '';
+          resolve({
+            mimeType: file.type || 'image/jpeg',
+            base64,
+            previewUrl: dataUrl,
+          });
+          return;
+        }
+
+        ctx.drawImage(img, 0, 0, width, height);
+        const outMime = file.type === 'image/png' ? 'image/png' : 'image/jpeg';
+        const compressedUrl = canvas.toDataURL(outMime, quality);
+        const base64 = compressedUrl.includes(',') ? compressedUrl.split(',')[1] : '';
+
+        if (!base64) {
+          reject(new Error('Não foi possível processar a imagem.'));
+          return;
+        }
+
+        resolve({
+          mimeType: outMime,
+          base64,
+          previewUrl: compressedUrl,
+        });
+      };
+      img.src = dataUrl;
+    };
     reader.readAsDataURL(file);
   });
 }
@@ -107,23 +165,19 @@ export default function ChatAI() {
       return;
     }
 
-    const maxBytes = 8 * 1024 * 1024;
+    const maxBytes = 12 * 1024 * 1024;
     if (file.size > maxBytes) {
-      setError('A imagem é demasiado grande (máximo de 8 MB).');
+      setError('A imagem é demasiado grande (máximo de 12 MB).');
       return;
     }
 
     try {
-      const dataUrl = await fileToDataUrl(file);
-      const base64 = dataUrl.includes(',') ? dataUrl.split(',')[1] : '';
-      if (!base64) {
-        throw new Error('Não foi possível ler a imagem.');
-      }
+      const processed = await prepareImageFile(file);
       setAttachedImage({
         name: file.name,
-        mimeType: file.type || 'image/jpeg',
-        base64,
-        previewUrl: dataUrl,
+        mimeType: processed.mimeType,
+        base64: processed.base64,
+        previewUrl: processed.previewUrl,
       });
     } catch (err) {
       setError(err.message || 'Erro ao carregar a imagem.');
@@ -305,12 +359,14 @@ export default function ChatAI() {
     setLoading(true);
 
     try {
-      const activeImage = currentImage || (lastImageMsg
-        ? {
-            base64: lastImageMsg.imageBase64,
-            mimeType: lastImageMsg.mimeType || 'image/jpeg',
-          }
-        : null);
+      const activeImage =
+        currentImage ||
+        (lastImageMsg
+          ? {
+              base64: lastImageMsg.imageBase64,
+              mimeType: lastImageMsg.mimeType || 'image/jpeg',
+            }
+          : null);
 
       const historyPayload = nextMessages
         .filter((m) => m.id !== 'welcome')
