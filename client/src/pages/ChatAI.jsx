@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { addDoc, collection, doc, serverTimestamp, setDoc } from 'firebase/firestore';
-import { Check, Copy, Loader2, Mic, MicOff, Plus, Send, Sparkles } from 'lucide-react';
+import { Check, Copy, Loader2, Mic, Plus, Send, Sparkles, Square } from 'lucide-react';
 import { api } from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import { db } from '../firebase';
@@ -15,6 +15,24 @@ function cleanResponseText(text) {
     .trim();
 }
 
+function getBaseUrl() {
+  const raw = import.meta.env.VITE_API_URL || 'https://malam-ai.onrender.com';
+  return raw.replace(/\/+$/, '');
+}
+
+function blobToBase64(blob) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onloadend = () => {
+      const result = String(reader.result || '');
+      const base64 = result.includes(',') ? result.split(',')[1] : result;
+      resolve(base64);
+    };
+    reader.onerror = reject;
+    reader.readAsDataURL(blob);
+  });
+}
+
 export default function ChatAI() {
   const { user, setAuthModalOpen } = useAuth();
   const [messages, setMessages] = useState([
@@ -26,108 +44,157 @@ export default function ChatAI() {
   ]);
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
-  const [listening, setListening] = useState(false);
-  const [micStatus, setMicStatus] = useState('');
+  const [recording, setRecording] = useState(false);
+  const [transcribing, setTranscribing] = useState(false);
+  const [recordSeconds, setRecordSeconds] = useState(0);
   const [error, setError] = useState('');
   const [copiedId, setCopiedId] = useState(null);
   const [chatDocId, setChatDocId] = useState(null);
+
   const endRef = useRef(null);
-  const recognitionRef = useRef(null);
+  const mediaRecorderRef = useRef(null);
+  const streamRef = useRef(null);
+  const chunksRef = useRef([]);
+  const timerRef = useRef(null);
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages, loading]);
+  }, [messages, loading, transcribing]);
 
   useEffect(() => {
     return () => {
-      try {
-        recognitionRef.current?.abort();
-      } catch {}
+      clearInterval(timerRef.current);
+      if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
+        try {
+          mediaRecorderRef.current.stop();
+        } catch {}
+      }
+      streamRef.current?.getTracks().forEach((track) => track.stop());
     };
   }, []);
 
-  function handleToggleMic() {
-    setError('');
-    setMicStatus('');
+  function stopStreamTracks() {
+    streamRef.current?.getTracks().forEach((track) => track.stop());
+    streamRef.current = null;
+  }
 
-    if (listening) {
-      try {
-        recognitionRef.current?.stop();
-      } catch {}
-      setListening(false);
-      setMicStatus('Gravação parada.');
+  async function transcribeAudioBlob(blob, mimeType) {
+    setTranscribing(true);
+    setError('');
+    try {
+      const base64Audio = await blobToBase64(blob);
+      const endpoint = `${getBaseUrl()}/api/transcribe`;
+
+      const res = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          audioBase64: base64Audio,
+          mimeType: mimeType || blob.type || 'audio/webm',
+        }),
+      });
+
+      const data = await res.json().catch(() => ({}));
+
+      if (!res.ok) {
+        throw new Error(
+          data.error ||
+            'A rota /api/transcribe ainda não está configurada no backend.'
+        );
+      }
+
+      const transcript = cleanResponseText(data.text || data.transcript || '');
+      if (!transcript) {
+        throw new Error('Não foi possível entender o áudio. Tenta falar mais perto do microfone.');
+      }
+
+      setInput((prev) => (prev ? `${prev} ${transcript}` : transcript));
+    } catch (err) {
+      setError(err.message || 'Erro ao transcrever o áudio.');
+    } finally {
+      setTranscribing(false);
+    }
+  }
+
+  async function handleMicClick() {
+    setError('');
+
+    if (recording) {
+      clearInterval(timerRef.current);
+      setRecording(false);
+      if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
+        mediaRecorderRef.current.stop();
+      }
       return;
     }
 
-    const SpeechRecognition =
-      window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      setError('Este navegador não permite aceder ao microfone neste contexto.');
+      return;
+    }
 
-    if (!SpeechRecognition) {
-      const msg = 'Este navegador não suporta reconhecimento de voz. Tenta usar Google Chrome ou Microsoft Edge.';
-      setError(msg);
+    if (typeof MediaRecorder === 'undefined') {
+      setError('A gravação de áudio não é suportada neste navegador.');
       return;
     }
 
     try {
-      const recognition = new SpeechRecognition();
-      recognition.lang = 'pt-PT';
-      recognition.interimResults = true;
-      recognition.continuous = false;
-      recognition.maxAlternatives = 1;
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      streamRef.current = stream;
+      chunksRef.current = [];
+      setRecordSeconds(0);
 
-      setMicStatus('A pedir acesso ao microfone...');
+      const preferredTypes = [
+        'audio/webm;codecs=opus',
+        'audio/webm',
+        'audio/mp4',
+        'audio/ogg',
+      ];
+      const supportedType =
+        preferredTypes.find((type) => MediaRecorder.isTypeSupported(type)) || '';
 
-      recognition.onstart = () => {
-        setListening(true);
-        setMicStatus('A ouvir... fala agora.');
-      };
+      const recorder = supportedType
+        ? new MediaRecorder(stream, { mimeType: supportedType })
+        : new MediaRecorder(stream);
 
-      recognition.onresult = (event) => {
-        let finalTranscript = '';
-        for (let i = event.resultIndex; i < event.results.length; i += 1) {
-          if (event.results[i].isFinal) {
-            finalTranscript += `${event.results[i][0].transcript} `;
-          }
-        }
-        const cleaned = finalTranscript.trim();
-        if (cleaned) {
-          setInput((prev) => (prev ? `${prev} ${cleaned}` : cleaned));
-          setMicStatus('Texto captado.');
-        }
-      };
+      mediaRecorderRef.current = recorder;
 
-      recognition.onerror = (event) => {
-        console.error('Erro SpeechRecognition:', event.error);
-        setListening(false);
-        setMicStatus('');
-
-        if (event.error === 'not-allowed' || event.error === 'service-not-allowed') {
-          setError('Permissão do microfone negada ou bloqueada. Clica no ícone ao lado do endereço do site e permite o microfone.');
-        } else if (event.error === 'no-speech') {
-          setError('Não foi detetada fala. Clica no microfone novamente e fala mais perto do microfone.');
-        } else if (event.error === 'audio-capture') {
-          setError('Nenhum microfone foi encontrado neste dispositivo.');
-        } else if (event.error === 'network') {
-          setError('Erro de rede no serviço de reconhecimento de voz. Verifica a ligação e tenta de novo.');
-        } else {
-          setError(`Erro no microfone (${event.error}). Tenta novamente.`);
+      recorder.ondataavailable = (event) => {
+        if (event.data && event.data.size > 0) {
+          chunksRef.current.push(event.data);
         }
       };
 
-      recognition.onend = () => {
-        setListening(false);
-        setTimeout(() => {
-          setMicStatus('');
-        }, 2000);
+      recorder.onstop = async () => {
+        clearInterval(timerRef.current);
+        const mimeType = recorder.mimeType || supportedType || 'audio/webm';
+        const audioBlob = new Blob(chunksRef.current, { type: mimeType });
+        chunksRef.current = [];
+        setRecordSeconds(0);
+        stopStreamTracks();
+
+        if (audioBlob.size > 0) {
+          await transcribeAudioBlob(audioBlob, mimeType);
+        }
       };
 
-      recognitionRef.current = recognition;
-      recognition.start();
+      recorder.start();
+      setRecording(true);
+
+      timerRef.current = setInterval(() => {
+        setRecordSeconds((prev) => prev + 1);
+      }, 1000);
     } catch (err) {
-      console.error('Falha ao iniciar SpeechRecognition:', err);
-      setListening(false);
-      setMicStatus('');
-      setError('Não foi possível iniciar o microfone neste navegador.');
+      stopStreamTracks();
+      setRecording(false);
+      clearInterval(timerRef.current);
+      if (err.name === 'NotAllowedError' || err.name === 'PermissionDeniedError') {
+        setError('Permissão do microfone negada. Permite o microfone nas definições do navegador.');
+      } else if (err.name === 'NotFoundError') {
+        setError('Nenhum microfone foi encontrado no dispositivo.');
+      } else {
+        setError('Não foi possível iniciar a gravação de áudio.');
+      }
     }
   }
 
@@ -158,16 +225,8 @@ export default function ChatAI() {
   async function handleSend(e) {
     e?.preventDefault();
     const trimmed = input.trim();
-    if (!trimmed || loading) return;
+    if (!trimmed || loading || recording || transcribing) return;
 
-    if (listening) {
-      try {
-        recognitionRef.current?.stop();
-      } catch {}
-      setListening(false);
-    }
-
-    setMicStatus('');
     setError('');
     const userMsg = { id: `${Date.now()}-u`, role: 'user', text: trimmed };
     const nextMessages = [...messages, userMsg];
@@ -194,11 +253,16 @@ export default function ChatAI() {
   }
 
   function handleNewChat() {
-    try {
-      recognitionRef.current?.abort();
-    } catch {}
-    setListening(false);
-    setMicStatus('');
+    clearInterval(timerRef.current);
+    if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
+      try {
+        mediaRecorderRef.current.stop();
+      } catch {}
+    }
+    stopStreamTracks();
+    setRecording(false);
+    setTranscribing(false);
+    setRecordSeconds(0);
     setChatDocId(null);
     setError('');
     setMessages([
@@ -215,6 +279,8 @@ export default function ChatAI() {
     setCopiedId(id);
     setTimeout(() => setCopiedId(null), 1800);
   }
+
+  const busy = loading || transcribing;
 
   return (
     <div className="mx-auto flex h-[calc(100vh-140px)] max-w-5xl flex-col px-4 py-6 sm:px-6">
@@ -281,16 +347,24 @@ export default function ChatAI() {
           </div>
         ))}
 
+        {recording && (
+          <div className="flex items-center gap-2 text-xs text-rose-300">
+            <span className="h-2.5 w-2.5 rounded-full bg-rose-500 animate-ping" />
+            <span>A gravar áudio... ({recordSeconds}s) — clica no botão vermelho para parar</span>
+          </div>
+        )}
+
+        {transcribing && (
+          <div className="flex items-center gap-2 text-xs text-cyan-300">
+            <Loader2 className="h-4 w-4 animate-spin" />
+            <span>A transcrever áudio...</span>
+          </div>
+        )}
+
         {loading && (
           <div className="flex items-center gap-2 text-xs text-cyan-300">
             <Loader2 className="h-4 w-4 animate-spin" />
             <span>A gerar resposta...</span>
-          </div>
-        )}
-
-        {micStatus && !error && (
-          <div className="rounded-xl border border-cyan-500/30 bg-cyan-950/30 p-2.5 text-xs text-cyan-200">
-            {micStatus}
           </div>
         )}
 
@@ -314,28 +388,28 @@ export default function ChatAI() {
             }
           }}
           placeholder={
-            listening
-              ? 'A ouvir... fala agora'
-              : 'Escreve ou fala a tua mensagem... (Enter para enviar)'
+            recording
+              ? `A gravar (${recordSeconds}s)... fala agora`
+              : 'Escreve ou grava áudio... (Enter para enviar)'
           }
           className="flex-1 resize-none rounded-2xl border border-purple-500/30 bg-[#0D0E1A] px-4 py-3 text-sm text-white outline-none focus:border-cyan-400"
         />
         <button
           type="button"
-          onClick={handleToggleMic}
-          disabled={loading}
-          title={listening ? 'Parar gravação' : 'Falar mensagem'}
+          onClick={handleMicClick}
+          disabled={busy}
+          title={recording ? 'Parar gravação' : 'Gravar áudio'}
           className={`inline-flex items-center justify-center rounded-2xl border px-4 font-semibold transition disabled:opacity-50 ${
-            listening
-              ? 'border-red-400 bg-red-600/90 text-white animate-pulse'
+            recording
+              ? 'border-rose-400 bg-rose-600 text-white animate-pulse'
               : 'border-purple-500/30 bg-slate-800/90 text-cyan-300 hover:bg-slate-700'
           }`}
         >
-          {listening ? <MicOff className="h-5 w-5" /> : <Mic className="h-5 w-5" />}
+          {recording ? <Square className="h-5 w-5" /> : <Mic className="h-5 w-5" />}
         </button>
         <button
           type="submit"
-          disabled={loading || !input.trim()}
+          disabled={busy || recording || !input.trim()}
           className="inline-flex items-center justify-center rounded-2xl bg-gradient-to-r from-purple-600 to-cyan-600 px-5 font-semibold text-white transition hover:opacity-90 disabled:opacity-50"
         >
           <Send className="h-5 w-5" />
