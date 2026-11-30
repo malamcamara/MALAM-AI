@@ -86,8 +86,9 @@ const FALLBACK_MODEL = process.env.GEMINI_FALLBACK_MODEL || '';
 const ai = getGeminiClient();
 
 const CHAT_SYSTEM_INSTRUCTION =
-  'Responde sempre em Português de Portugal (PT-PT), de forma clara, direta e útil. ' +
-  'Quando o utilizador enviar uma imagem (por exemplo, um teste, exercício ou pergunta), analisa o conteúdo visível e apresenta a resposta correta e bem explicada. ' +
+  'Responde sempre em Português de Portugal (PT-PT), de forma clara, direta, organizada e útil. ' +
+  'Quando o utilizador enviar uma imagem (por exemplo, um teste, folha de cálculo ou exercício), analisa o conteúdo visível e apresenta a resposta correta e bem explicada. ' +
+  'Em matemática ou folhas de cálculo, escreve em texto simples e fácil de ler: usa × para multiplicar e = para resultados/fórmulas, evita código LaTeX como \\times ou \\text{}, e quando usar cifrões para destacar dinheiro ou valores podes usar até três cifrões ($$$). ' +
   'Se uma mensagem parecer cortada ou incompleta, pede de forma breve o que falta sem mudar de idioma.';
 
 function isRetriableError(err) {
@@ -115,14 +116,14 @@ function waitBackoff(attempt) {
   return new Promise((resolve) => setTimeout(resolve, exp + jitter));
 }
 
-async function callGeminiWithRetry(ai, contents, model, maxRetries = 2, timeoutMs = 15000) {
+async function callGeminiWithRetry(aiClient, contents, model, maxRetries = 2, timeoutMs = 15000) {
   let lastErr;
   for (let attempt = 0; attempt <= maxRetries; attempt++) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
 
     try {
-      const res = await ai.models.generateContent({
+      const res = await aiClient.models.generateContent({
         model,
         contents,
         config: {
@@ -373,7 +374,7 @@ app.post('/api/build-website', aiLimiter, async (req, res) => {
       });
     }
 
-    const ai = getGeminiClient();
+    const gemini = getGeminiClient();
     const isEdit = Boolean(existingProject?.html && existingProject?.reactApp);
 
     const systemPrompt = `És um arquiteto sénior de Frontend React, HTML, CSS e JavaScript.
@@ -406,7 +407,7 @@ Projeto atual: ${JSON.stringify({
       : `MODO CRIAÇÃO. Modelo: ${template || 'Landing Page Futurista'}.
 Descrição: "${prompt.trim().slice(0, 1500)}"`;
 
-    const response = await ai.models.generateContent({
+    const response = await gemini.models.generateContent({
       model: GEMINI_MODEL,
       contents: userInstruction,
       config: {
@@ -483,8 +484,8 @@ Para cada ideia apresenta título, problema, público-alvo, monetização e prim
       return res.status(400).json({ error: 'Ferramenta desconhecida.' });
     }
 
-    const ai = getGeminiClient();
-    const response = await ai.models.generateContent({
+    const gemini = getGeminiClient();
+    const response = await gemini.models.generateContent({
       model: GEMINI_MODEL,
       contents: prompt,
       config: { systemInstruction },
