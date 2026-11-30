@@ -1,3 +1,71 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --bg-page: #05050a;
+  --bg-surface: #121126;
+  --bg-elevated: #181730;
+  --border-violet: rgba(168, 85, 247, 0.28);
+  --text-main: #f8fafc;
+  --text-muted: #94a3b8;
+}
+
+html.light {
+  --bg-page: #f5f3ff;
+  --bg-surface: #ffffff;
+  --bg-elevated: #ede9fe;
+  --border-violet: rgba(124, 58, 237, 0.2);
+  --text-main: #0f172a;
+  --text-muted: #475569;
+}
+
+html,
+body,
+#root {
+  min-height: 100%;
+  background-color: var(--bg-page);
+  color: var(--text-main);
+  overflow-x: hidden;
+  transition: background-color 0.2s ease, color 0.2s ease;
+}
+
+body {
+  background-image:
+    radial-gradient(circle at 18% 12%, rgba(168, 85, 247, 0.22), transparent 42%),
+    radial-gradient(circle at 82% 18%, rgba(59, 130, 246, 0.2), transparent 40%),
+    radial-gradient(circle at 50% 88%, rgba(139, 92, 246, 0.14), transparent 48%);
+}
+
+html.light body {
+  background-image:
+    radial-gradient(circle at 15% 10%, rgba(124, 58, 237, 0.08), transparent 42%),
+    radial-gradient(circle at 85% 15%, rgba(217, 70, 239, 0.06), transparent 40%);
+}
+
+::selection {
+  background-color: rgba(168, 85, 247, 0.35);
+  color: #ffffff;
+}
+
+*::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+*::-webkit-scrollbar-thumb {
+  background: rgba(168, 85, 247, 0.35);
+  border-radius: 9999px;
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background: rgba(59, 130, 246, 0.65);
+}
+
 @layer utilities {
   .cyber-bg {
     background-color: #05050a;
