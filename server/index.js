@@ -228,7 +228,7 @@ app.post('/api/chat', aiLimiter, async (req, res) => {
     }
 
     console.log(
-      `[AI OK] modelo=${aiResponse?.modelVersion \vert{}\vert{} PRIMARY_MODEL} tempo=${Date.now() - startedAt}ms`
+      `[AI OK] modelo=${aiResponse?.modelVersion || PRIMARY_MODEL} tempo=${Date.now() - startedAt}ms`
     );
     return res.json({ reply: replyText });
   } catch (err) {
@@ -321,11 +321,39 @@ app.post('/api/generate-image', imageLimiter, async (req, res) => {
           ? 'vertical 9:16 portrait mobile composition'
           : 'balanced 1:1 square composition';
 
-    const finalPrompt = `${prompt.trim().slice(0, 1000)},${styleMap[style] || ''}, ${ratioHint}`;  const cfRes = await fetch( `https://api.cloudflare.com/client/v4/accounts/${accountId}/ai/run/@cf/black-forest-labs/flux-1-schnell`,
+    const finalPrompt = `${prompt.trim().slice(0, 1000)}, ${styleMap[style] || ''}, ${ratioHint}`;
+
+    const cfRes = await fetch(
+      `https://api.cloudflare.com/client/v4/accounts/${accountId}/ai/run/@cf/black-forest-labs/flux-1-schnell`,
       {
         method: 'POST',
         headers: {
-          Authorization: `Bearer ${apiToken}`, 'Content-Type': 'application/json', }, body: JSON.stringify({ prompt: finalPrompt, steps: 6 }), } );  if (!cfRes.ok) { const errText = await cfRes.text(); console.error('[CLOUDFLARE IMAGE ERROR]', cfRes.status, errText); return res.status(502).json({ error: 'O serviço gratuito de geração de imagens falhou ou excedeu o limite diário.', }); }  const data = await cfRes.json(); const base64Image = data?.result?.image;  if (!base64Image) { return res.status(502).json({ error: 'A API não devolveu dados de imagem válidos.', }); }  res.json({ imageDataUrl: `data:image/jpeg;base64,${base64Image}`,
+          Authorization: `Bearer ${apiToken}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ prompt: finalPrompt, steps: 6 }),
+      }
+    );
+
+    if (!cfRes.ok) {
+      const errText = await cfRes.text();
+      console.error('[CLOUDFLARE IMAGE ERROR]', cfRes.status, errText);
+      return res.status(502).json({
+        error: 'O serviço gratuito de geração de imagens falhou ou excedeu o limite diário.',
+      });
+    }
+
+    const data = await cfRes.json();
+    const base64Image = data?.result?.image;
+
+    if (!base64Image) {
+      return res.status(502).json({
+        error: 'A API não devolveu dados de imagem válidos.',
+      });
+    }
+
+    res.json({
+      imageDataUrl: `data:image/jpeg;base64,${base64Image}`,
       provider: 'Cloudflare Workers AI (@cf/black-forest-labs/flux-1-schnell)',
     });
   } catch (err) {
@@ -359,3 +387,142 @@ Devolve EXCLUSIVAMENTE um objeto JSON válido com esta estrutura:
   "reactApp": "Código completo de um componente React"
 }
 Regras:
+1. Todos os botões e formulários devem ter comportamento funcional.
+2. Usa design responsivo.
+3. Nunca uses eval, document.write ou scripts externos não confiáveis.
+4. Cor primária: ${primaryColor || '#7c3aed'}.
+5. Cor de destaque: ${accentColor || '#06b6d4'}.`;
+
+    const userInstruction = isEdit
+      ? `MODO EDIÇÃO: Aplica apenas a alteração pedida, preservando o projeto existente.
+Alteração: "${prompt.trim().slice(0, 1500)}"
+Projeto atual: ${JSON.stringify({
+          title: existingProject.title,
+          html: existingProject.html.slice(0, 12000),
+          css: existingProject.css.slice(0, 8000),
+          js: existingProject.js.slice(0, 6000),
+          reactApp: existingProject.reactApp.slice(0, 12000),
+        })}`
+      : `MODO CRIAÇÃO. Modelo: ${template || 'Landing Page Futurista'}.
+Descrição: "${prompt.trim().slice(0, 1500)}"`;
+
+    const response = await ai.models.generateContent({
+      model: GEMINI_MODEL,
+      contents: userInstruction,
+      config: {
+        systemInstruction: systemPrompt,
+        responseMimeType: 'application/json',
+      },
+    });
+
+    const raw = response.text?.trim();
+    if (!raw) {
+      return res.status(502).json({ error: 'Resposta vazia ao gerar website.' });
+    }
+
+    const parsed = JSON.parse(raw);
+    if (!parsed.html || !parsed.css || !parsed.reactApp) {
+      return res.status(502).json({
+        error: 'Estrutura do projeto gerado incompleta.',
+      });
+    }
+
+    res.json({
+      title: String(parsed.title || 'Projeto MALAM AI'),
+      summary: String(parsed.summary || 'Website gerado com sucesso.'),
+      html: String(parsed.html),
+      css: String(parsed.css),
+      js: String(parsed.js || ''),
+      reactApp: String(parsed.reactApp),
+    });
+  } catch (err) {
+    handleAiError(res, err);
+  }
+});
+
+// 4. FERRAMENTAS DE TEXTO
+app.post('/api/tool', aiLimiter, async (req, res) => {
+  try {
+    const { tool, payload } = req.body;
+    if (!tool || !payload) {
+      return res.status(400).json({ error: 'Parâmetros em falta.' });
+    }
+
+    let prompt = '';
+    const systemInstruction =
+      'És um especialista do MALAM AI. Responde de forma clara, estruturada e pronta a copiar.';
+
+    if (tool === 'writer') {
+      const { category, topic, tone, details } = payload;
+      if (!topic || String(topic).trim().length < 3) {
+        return res.status(400).json({ error: 'Indica o tema ou objetivo do texto.' });
+      }
+      prompt = `Cria um(a) ${category || 'Email'} em Português de Portugal.
+Tom: ${tone || 'Profissional'}
+Assunto/Tema: ${String(topic).slice(0, 1500)}
+Detalhes adicionais: ${String(details || 'Nenhum').slice(0, 1500)}
+Entrega o texto final bem formatado e pronto a utilizar.`;
+    } else if (tool === 'translator') {
+      const { sourceLang, targetLang, text } = payload;
+      if (!text || String(text).trim().length < 1) {
+        return res.status(400).json({ error: 'Introduz o texto a traduzir.' });
+      }
+      prompt = `Traduz de "${sourceLang || 'Detetar automaticamente'}" para "${targetLang || 'Inglês'}".
+Preserva significado, tom e formatação. Devolve apenas a tradução.
+Texto: ${String(text).slice(0, 4000)}`;
+    } else if (tool === 'ideas') {
+      const { category, area, budget } = payload;
+      if (!area || String(area).trim().length < 2) {
+        return res.status(400).json({ error: 'Indica a área ou nicho para gerar ideias.' });
+      }
+      prompt = `Gera 5 ideias originais para "${category || 'Negócio'}".
+Área: ${String(area).slice(0, 1000)}
+Contexto/Orçamento: ${String(budget || 'Flexível').slice(0, 500)}
+Para cada ideia apresenta título, problema, público-alvo, monetização e primeiro passo.`;
+    } else {
+      return res.status(400).json({ error: 'Ferramenta desconhecida.' });
+    }
+
+    const ai = getGeminiClient();
+    const response = await ai.models.generateContent({
+      model: GEMINI_MODEL,
+      contents: prompt,
+      config: { systemInstruction },
+    });
+
+    const result = response.text?.trim();
+    if (!result) {
+      return res.status(502).json({ error: 'A IA não devolveu conteúdo.' });
+    }
+
+    res.json({ result });
+  } catch (err) {
+    handleAiError(res, err);
+  }
+});
+
+// 5. FORMULÁRIO DE CONTACTO
+app.post('/api/contact', aiLimiter, (req, res) => {
+  const { name, email, message } = req.body;
+
+  if (!name || !email || !message || String(message).trim().length < 5) {
+    return res.status(400).json({
+      error: 'Preenche nome, email válido e mensagem.',
+    });
+  }
+
+  console.log('[CONTACTO MALAM AI]', {
+    name,
+    email,
+    preview: String(message).slice(0, 120),
+  });
+
+  res.json({
+    ok: true,
+    message: 'Mensagem recebida com sucesso. Responderemos em breve.',
+  });
+});
+
+app.listen(PORT, () => {
+  console.log(`MALAM AI Server ativo em http://localhost:${PORT}`);
+});
