@@ -38,7 +38,7 @@ export const api = {
   },
 
   async transcribeAudio(audioBase64, mimeType = 'audio/webm') {
-    const response = await fetch(buildApiUrl('/api/transcribe-audio'), {
+    const response = await fetch(buildApiUrl('/api/transcribe'), {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
