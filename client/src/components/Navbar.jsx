@@ -6,9 +6,9 @@ import { useAuth } from '../context/AuthContext';
 const NAV_LINKS = [
   { label: 'Início', to: '/' },
   { label: 'Chat IA', to: '/chat' },
-  { label: 'Imagens', to: '/imagens' },
-  { label: 'Sites', to: '/sites' },
-  { label: 'Texto', to: '/texto' },
+  { label: 'Gerador de Imagens', to: '/image-generator' },
+  { label: 'Criador de Sites', to: '/website-builder' },
+  { label: 'Ferramentas de Texto', to: '/text-tools' },
 ];
 
 export default function Navbar() {
