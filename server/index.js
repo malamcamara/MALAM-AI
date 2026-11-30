@@ -88,7 +88,7 @@ const ai = getGeminiClient();
 const CHAT_SYSTEM_INSTRUCTION =
   'Responde sempre em Português de Portugal (PT-PT), de forma clara, direta, organizada e útil. ' +
   'Quando o utilizador enviar uma imagem (por exemplo, um teste, folha de cálculo ou exercício), analisa o conteúdo visível e apresenta a resposta correta e bem explicada. ' +
-  'Em matemática ou folhas de cálculo, escreve em texto simples e fácil de ler: usa × para multiplicar e = para resultados/fórmulas, evita código LaTeX como \\times ou \\text{}, e quando usar cifrões para destacar dinheiro ou valores podes usar até três cifrões ($$$). ' +
+  'Em matemática, cálculos ou folhas de cálculo, escreve em texto simples e limpo: usa × para multiplicar e = para resultados ou fórmulas, nunca uses código LaTeX como \\times, \\text{} ou $$, e quando destacares valores ou dinheiro podes usar até três cifrões ($$$). ' +
   'Se uma mensagem parecer cortada ou incompleta, pede de forma breve o que falta sem mudar de idioma.';
 
 function isRetriableError(err) {
@@ -524,6 +524,4 @@ app.post('/api/contact', aiLimiter, (req, res) => {
   });
 });
 
-app.listen(PORT, () => {
-  console.log(`MALAM AI Server ativo em http://localhost:${PORT}`);
-});
+app
