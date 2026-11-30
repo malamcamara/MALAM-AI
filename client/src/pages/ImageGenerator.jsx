@@ -1,230 +1,341 @@
 import React, { useState } from 'react';
-import { addDoc, collection, serverTimestamp } from 'firebase/firestore';
-import { Download, Image as ImageIcon, Loader2, Sparkles } from 'lucide-react';
+import {
+  Check,
+  Copy,
+  Download,
+  Image as ImageIcon,
+  Layers,
+  Maximize2,
+  Sparkles,
+  Wand2,
+} from 'lucide-react';
 import { api } from '../services/api';
-import { useAuth } from '../context/AuthContext';
-import { db } from '../firebase';
 
 const STYLES = [
-  { id: 'realista', label: 'Realista' },
-  { id: 'cyberpunk', label: 'Cyberpunk Futurista' },
+  { id: 'cyberpunk', label: 'Cyberpunk Neon' },
+  { id: 'realista', label: 'Fotorealista' },
+  { id: '3d-render', label: 'Render 3D' },
   { id: 'anime', label: 'Anime' },
   { id: 'pintura-digital', label: 'Pintura Digital' },
   { id: 'minimalista', label: 'Minimalista' },
-  { id: '3d-render', label: 'Render 3D' },
 ];
 
 const RATIOS = [
-  { id: '1:1', label: '1:1 Quadrado', cls: 'aspect-square' },
-  { id: '16:9', label: '16:9 Paisagem', cls: 'aspect-video' },
-  { id: '9:16', label: '9:16 Retrato', cls: 'aspect-[9/16] max-h-[520px]' },
+  { id: '1:1', label: '1:1 Quadrado' },
+  { id: '16:9', label: '16:9 Panorâmico' },
+  { id: '9:16', label: '9:16 Vertical' },
 ];
 
-function normalizeImageDataUrl(raw) {
-  if (!raw || typeof raw !== 'string') return '';
-  if (raw.startsWith('data:image/')) return raw;
-  return `data:image/jpeg;base64,${raw}`;
-}
-
-async function compressDataUrl(dataUrl, maxBytes = 550000) {
-  if (!dataUrl || dataUrl.length <= maxBytes) return dataUrl;
-  return new Promise((resolve) => {
-    const img = new Image();
-    img.onload = () => {
-      const canvas = document.createElement('canvas');
-      const scale = Math.min(1, 768 / Math.max(img.width, img.height));
-      canvas.width = Math.max(1, Math.round(img.width * scale));
-      canvas.height = Math.max(1, Math.round(img.height * scale));
-      const ctx = canvas.getContext('2d');
-      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-      resolve(canvas.toDataURL('image/jpeg', 0.78));
-    };
-    img.onerror = () => resolve(dataUrl);
-    img.src = dataUrl;
-  });
-}
+const PROMPT_SUGGESTIONS = [
+  'Cidade futurista à noite com reflexos violeta e azul néon na chuva, estética cinematográfica',
+  'Estação espacial orbital com iluminação roxa e ciano, detalhe ultra nítido',
+  'Retrato estilizado de arquiteta cibernética num estúdio moderno com luz volumétrica',
+];
 
 export default function ImageGenerator() {
-  const { user } = useAuth();
   const [prompt, setPrompt] = useState('');
   const [style, setStyle] = useState('cyberpunk');
   const [aspectRatio, setAspectRatio] = useState('1:1');
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState('');
-  const [result, setResult] = useState(null);
+  const [errorMsg, setErrorMsg] = useState('');
+  const [currentImage, setCurrentImage] = useState(null);
+  const [gallery, setGallery] = useState([]);
+  const [copiedPrompt, setCopiedPrompt] = useState(false);
 
   async function handleGenerate(e) {
-    e.preventDefault();
-    if (!prompt.trim() || loading) return;
+    e?.preventDefault();
+    const cleanPrompt = prompt.trim();
+    if (cleanPrompt.length < 3 || loading) return;
 
     setLoading(true);
-    setError('');
-    setResult(null);
+    setErrorMsg('');
 
     try {
       const data = await api.generateImage({
-        prompt: prompt.trim(),
+        prompt: cleanPrompt,
         style,
         aspectRatio,
       });
 
-      const imageDataUrl = normalizeImageDataUrl(data?.imageDataUrl || data?.imageUrl);
-      if (!imageDataUrl) {
-        throw new Error('A resposta do servidor não incluiu nenhuma imagem válida.');
+      const imageUrl = data.imageDataUrl || data.imageUrl || data.url;
+      if (!imageUrl) {
+        throw new Error('A API não devolveu nenhuma imagem.');
       }
 
-      const finalResult = {
-        ...data,
-        imageDataUrl,
+      const item = {
+        id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        url: imageUrl,
+        prompt: cleanPrompt,
+        style,
+        aspectRatio,
       };
-      setResult(finalResult);
 
-      if (user && db) {
-        try {
-          const storedImage = await compressDataUrl(imageDataUrl);
-          await addDoc(collection(db, 'users', user.uid, 'images'), {
-            prompt: prompt.trim(),
-            style,
-            aspectRatio,
-            imageDataUrl: storedImage,
-            createdAt: serverTimestamp(),
-          });
-        } catch (saveErr) {
-          console.warn('[FIRESTORE IMAGE SAVE]', saveErr);
-        }
-      }
+      setCurrentImage(item);
+      setGallery((prev) => [item, ...prev].slice(0, 8));
     } catch (err) {
-      setError(err?.message || 'Erro ao gerar a imagem.');
+      setErrorMsg(err.message || 'Erro ao gerar imagem.');
     } finally {
       setLoading(false);
     }
   }
 
-  function handleDownload() {
-    if (!result?.imageDataUrl) return;
+  function handleDownload(url, filename = 'malam-ai-imagem.jpg') {
     const link = document.createElement('a');
-    link.href = result.imageDataUrl;
-    link.download = `malam-ai-${Date.now()}.jpg`;
+    link.href = url;
+    link.download = filename;
+    document.body.appendChild(link);
     link.click();
+    document.body.removeChild(link);
   }
 
-  const ratioClass = RATIOS.find((r) => r.id === aspectRatio)?.cls || 'aspect-square';
+  function handleCopyPrompt(text) {
+    if (!text) return;
+    navigator.clipboard?.writeText(text);
+    setCopiedPrompt(true);
+    setTimeout(() => setCopiedPrompt(false), 1800);
+  }
+
+  const ratioClass =
+    aspectRatio === '16:9'
+      ? 'aspect-video'
+      : aspectRatio === '9:16'
+        ? 'aspect-[9/16] max-h-[540px] mx-auto'
+        : 'aspect-square max-w-[480px] mx-auto';
 
   return (
-    <div className="mx-auto max-w-5xl px-4 py-10 sm:px-6">
-      <div className="mb-8">
-        <h1 className="flex items-center gap-2.5 text-2xl font-bold text-white sm:text-3xl">
-          <ImageIcon className="h-7 w-7 text-cyan-400" />
-          <span>Gerador de Imagens MALAM AI</span>
-        </h1>
-        <p className="mt-2 text-sm text-slate-400">
-          Descreve a imagem pretendida. Ligado a serviço real (Cloudflare Workers AI gratuito quando configurado).
-        </p>
-      </div>
-
-      <div className="grid gap-8 lg:grid-cols-2">
-        <form onSubmit={handleGenerate} className="glass-card space-y-5 rounded-2xl p-6">
-          <div>
-            <label className="mb-2 block text-xs font-semibold uppercase tracking-wider text-slate-300">
-              Descrição da imagem
-            </label>
-            <textarea
-              rows={4}
-              required
-              value={prompt}
-              onChange={(e) => setPrompt(e.target.value)}
-              placeholder="Ex: Um astronauta a caminhar numa cidade futurista iluminada por néon roxo e azul..."
-              className="w-full rounded-xl border border-slate-700 bg-slate-900/80 p-3.5 text-sm text-white outline-none focus:border-cyan-400"
-            />
+    <div className="cyber-bg min-h-[calc(100dvh-64px)] px-4 py-7 text-white sm:px-6 sm:py-10">
+      <div className="mx-auto max-w-6xl">
+        <div className="mb-8 text-center">
+          <div className="mb-3 inline-flex items-center gap-2 rounded-full border border-purple-400/35 bg-purple-950/50 px-3.5 py-1.5 text-xs font-semibold text-sky-300 shadow-[0_0_20px_rgba(168,85,247,0.22)]">
+            <Sparkles className="h-3.5 w-3.5 text-purple-400" />
+            <span>Estúdio Visual MALAM AI</span>
           </div>
 
-          <div>
-            <label className="mb-2 block text-xs font-semibold uppercase tracking-wider text-slate-300">
-              Estilo artístico
-            </label>
-            <select
-              value={style}
-              onChange={(e) => setStyle(e.target.value)}
-              className="w-full rounded-xl border border-slate-700 bg-slate-900/80 p-3 text-sm text-white outline-none focus:border-purple-500"
-            >
-              {STYLES.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.label}
-                </option>
-              ))}
-            </select>
-          </div>
+          <h1 className="text-3xl font-black tracking-tight text-white sm:text-5xl">
+            Gerador de{' '}
+            <span className="bg-gradient-to-r from-purple-400 via-fuchsia-400 to-sky-400 bg-clip-text text-transparent">
+              Imagens IA
+            </span>
+          </h1>
 
-          <div>
-            <label className="mb-2 block text-xs font-semibold uppercase tracking-wider text-slate-300">
-              Formato da imagem
-            </label>
-            <div className="grid grid-cols-3 gap-2">
-              {RATIOS.map((r) => (
-                <button
-                  key={r.id}
-                  type="button"
-                  onClick={() => setAspectRatio(r.id)}
-                  className={`rounded-xl border px-3 py-2 text-xs font-medium transition ${
-                    aspectRatio === r.id
-                      ? 'border-cyan-400 bg-cyan-950/50 text-cyan-200'
-                      : 'border-slate-700 bg-slate-900/60 text-slate-400 hover:text-white'
-                  }`}
-                >
-                  {r.label}
-                </button>
-              ))}
-            </div>
-          </div>
+          <p className="mx-auto mt-3 max-w-2xl text-xs leading-relaxed text-slate-300 sm:text-sm">
+            Transforma descrições em imagens detalhadas com estética Cyberpunk, iluminação
+            neon e controlo de estilo e formato.
+          </p>
+        </div>
 
-          <button
-            type="submit"
-            disabled={loading || !prompt.trim()}
-            className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-purple-600 to-cyan-600 py-3 text-sm font-semibold text-white transition hover:opacity-90 disabled:opacity-50"
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+          <form
+            onSubmit={handleGenerate}
+            className="flex flex-col justify-between rounded-3xl p-5 cyber-glass sm:p-6 lg:col-span-5"
           >
-            {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
-            <span>{loading ? 'A gerar imagem...' : 'Gerar Imagem'}</span>
-          </button>
-
-          {error && (
-            <div className="rounded-xl border border-amber-500/40 bg-amber-950/40 p-3.5 text-xs leading-relaxed text-amber-200">
-              {error}
-            </div>
-          )}
-        </form>
-
-        <div className="glass-card flex flex-col items-center justify-center rounded-2xl p-6">
-          {loading ? (
-            <div className="flex flex-col items-center gap-3 py-20 text-slate-300">
-              <Loader2 className="h-10 w-10 animate-spin text-purple-400" />
-              <p className="text-sm">A criar a tua imagem com IA real...</p>
-            </div>
-          ) : result?.imageDataUrl ? (
-            <div className="w-full space-y-4">
-              <div className={`mx-auto w-full overflow-hidden rounded-xl border border-slate-700 ${ratioClass}`}>
-                <img
-                  src={result.imageDataUrl}
-                  alt={prompt}
-                  className="h-full w-full object-cover"
+            <div className="space-y-5">
+              <div>
+                <label
+                  htmlFor="image-prompt"
+                  className="mb-2 flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-purple-200"
+                >
+                  <Wand2 className="h-3.5 w-3.5 text-sky-400" />
+                  <span>Descrição da imagem</span>
+                </label>
+                <textarea
+                  id="image-prompt"
+                  rows={4}
+                  value={prompt}
+                  onChange={(e) => setPrompt(e.target.value)}
+                  placeholder="Ex.: Metro futurista sob chuva néon roxa e azul, atmosfera cinematográfica..."
+                  className="w-full resize-none rounded-2xl border border-purple-400/30 bg-[#121126]/90 p-3.5 text-sm text-white placeholder-slate-400 focus:border-sky-400/60 focus:outline-none"
                 />
               </div>
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[11px] text-slate-400">{result.provider}</span>
-                <button
-                  type="button"
-                  onClick={handleDownload}
-                  className="inline-flex items-center gap-2 rounded-xl bg-slate-800 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-700"
-                >
-                  <Download className="h-4 w-4 text-cyan-400" />
-                  <span>Guardar Imagem</span>
-                </button>
+
+              <div>
+                <span className="mb-2 flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-purple-200">
+                  <Layers className="h-3.5 w-3.5 text-purple-400" />
+                  <span>Estilo visual</span>
+                </span>
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                  {STYLES.map((item) => {
+                    const active = style === item.id;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => setStyle(item.id)}
+                        className={`rounded-xl border px-3 py-2 text-xs font-semibold transition ${
+                          active
+                            ? 'border-sky-400/60 bg-purple-600/25 text-sky-300 shadow-[0_0_16px_rgba(56,189,248,0.22)]'
+                            : 'border-purple-500/20 bg-[#111024]/75 text-slate-300 hover:border-purple-400/40 hover:text-white'
+                        }`}
+                      >
+                        {item.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div>
+                <span className="mb-2 flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-purple-200">
+                  <Maximize2 className="h-3.5 w-3.5 text-sky-400" />
+                  <span>Formato</span>
+                </span>
+                <div className="grid grid-cols-3 gap-2">
+                  {RATIOS.map((item) => {
+                    const active = aspectRatio === item.id;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => setAspectRatio(item.id)}
+                        className={`rounded-xl border px-2.5 py-2 text-xs font-semibold transition ${
+                          active
+                            ? 'border-sky-400/60 bg-purple-600/25 text-sky-300 shadow-[0_0_16px_rgba(56,189,248,0.22)]'
+                            : 'border-purple-500/20 bg-[#111024]/75 text-slate-300 hover:border-purple-400/40 hover:text-white'
+                        }`}
+                      >
+                        {item.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div>
+                <span className="mb-2 block text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                  Ideias rápidas
+                </span>
+                <div className="space-y-1.5">
+                  {PROMPT_SUGGESTIONS.map((suggestion) => (
+                    <button
+                      key={suggestion}
+                      type="button"
+                      onClick={() => setPrompt(suggestion)}
+                      className="w-full rounded-xl border border-purple-500/15 bg-[#0e0d20]/80 px-3 py-2 text-left text-xs text-slate-300 transition hover:border-sky-400/40 hover:text-sky-200"
+                    >
+                      {suggestion}
+                    </button>
+                  ))}
+                </div>
               </div>
             </div>
-          ) : (
-            <div className="py-20 text-center text-sm text-slate-500">
-              A pré-visualização da imagem aparecerá aqui.
+
+            {errorMsg && (
+              <div className="mt-4 rounded-2xl border border-rose-500/40 bg-rose-950/45 px-3.5 py-2.5 text-xs text-rose-200">
+                {errorMsg}
+              </div>
+            )}
+
+            <button
+              type="submit"
+              disabled={loading || prompt.trim().length < 3}
+              className="neon-btn mt-6 flex w-full items-center justify-center gap-2 rounded-2xl px-6 py-3.5 text-sm font-bold text-white disabled:cursor-not-allowed disabled:opacity-45"
+            >
+              <Sparkles className="h-4 w-4" />
+              <span>{loading ? 'A gerar imagem...' : 'Gerar Imagem'}</span>
+            </button>
+          </form>
+
+          <div className="flex flex-col justify-between rounded-3xl p-5 cyber-glass sm:p-6 lg:col-span-7">
+            <div className="flex flex-1 items-center justify-center rounded-2xl border border-purple-500/20 bg-[#080816]/80 p-4">
+              {loading ? (
+                <div className="flex flex-col items-center gap-3 py-16 text-center">
+                  <div className="h-10 w-10 animate-spin rounded-full border-2 border-purple-400/30 border-t-sky-400" />
+                  <p className="text-sm font-semibold text-sky-300">
+                    A renderizar a tua imagem...
+                  </p>
+                  <p className="text-xs text-slate-400">
+                    Estilo: {style} • Formato: {aspectRatio}
+                  </p>
+                </div>
+              ) : currentImage ? (
+                <div className={`w-full overflow-hidden rounded-2xl ${ratioClass}`}>
+                  <img
+                    src={currentImage.url}
+                    alt={currentImage.prompt}
+                    className="h-full w-full object-cover shadow-[0_0_30px_rgba(124,58,237,0.25)]"
+                  />
+                </div>
+              ) : (
+                <div className="flex flex-col items-center gap-3 py-16 text-center">
+                  <div className="flex h-14 w-14 items-center justify-center rounded-2xl border border-purple-400/30 bg-purple-600/15 text-sky-300">
+                    <ImageIcon className="h-6 w-6" />
+                  </div>
+                  <p className="text-sm font-semibold text-slate-200">
+                    Nenhuma imagem gerada ainda
+                  </p>
+                  <p className="max-w-sm text-xs text-slate-400">
+                    Escreve uma descrição à esquerda e clica em <strong>Gerar Imagem</strong> para
+                    ver o resultado aqui.
+                  </p>
+                </div>
+              )}
             </div>
-          )}
+
+            {currentImage && (
+              <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-purple-500/20 bg-[#0d0c20]/85 px-4 py-3">
+                <p className="min-w-0 flex-1 truncate text-xs text-slate-300">
+                  {currentImage.prompt}
+                </p>
+
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => handleCopyPrompt(currentImage.prompt)}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-purple-400/30 bg-[#15142d] px-3 py-2 text-xs font-semibold text-slate-200 transition hover:border-sky-400/50 hover:text-sky-300"
+                  >
+                    {copiedPrompt ? (
+                      <>
+                        <Check className="h-3.5 w-3.5 text-sky-400" />
+                        <span>Copiado</span>
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="h-3.5 w-3.5" />
+                        <span>Copiar prompt</span>
+                      </>
+                    )}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => handleDownload(currentImage.url)}
+                    className="neon-btn inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold text-white"
+                  >
+                    <Download className="h-3.5 w-3.5" />
+                    <span>Transferir</span>
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {gallery.length > 0 && (
+              <div className="mt-5">
+                <span className="mb-2.5 block text-xs font-bold uppercase tracking-wider text-slate-400">
+                  Criações recentes
+                </span>
+                <div className="grid grid-cols-4 gap-2.5 sm:grid-cols-8">
+                  {gallery.map((item) => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => setCurrentImage(item)}
+                      className={`aspect-square overflow-hidden rounded-xl border transition ${
+                        currentImage?.id === item.id
+                          ? 'border-sky-400 shadow-[0_0_12px_rgba(56,189,248,0.4)]'
+                          : 'border-purple-500/20 opacity-80 hover:opacity-100'
+                      }`}
+                    >
+                      <img
+                        src={item.url}
+                        alt={item.prompt}
+                        className="h-full w-full object-cover"
+                      />
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
         </div>
       </div>
     </div>
