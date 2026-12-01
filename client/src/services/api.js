@@ -1,88 +1,105 @@
-const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3001';
+const API_BASE_URL = (import.meta.env.VITE_API_URL || '').replace(/\/+$/, '');
 
-async function request(path, options = {}) {
-  const res = await fetch(`${API_URL}${path}`, {
-    headers: { 'Content-Type': 'application/json', ...(options.headers || {}) },
-    ...options,
-  });
+function buildApiUrl(path) {
+  const cleanPath = path.startsWith('/') ? path : `/${path}`;
+  return API_BASE_URL ? `${API_BASE_URL}${cleanPath}` : cleanPath;
+}
 
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) {
-    throw new Error(data.error || data.message || `Erro HTTP ${res.status}`);
+async function parseResponseBody(response, fallbackError) {
+  const rawText = await response.text();
+  let data = {};
+
+  if (rawText) {
+    try {
+      data = JSON.parse(rawText);
+    } catch {
+      data = { error: rawText };
+    }
   }
+
+  if (!response.ok) {
+    throw new Error(data.error || data.message || fallbackError);
+  }
+
   return data;
 }
 
-function resolveImageSource(data) {
-  if (!data || typeof data !== 'object') return '';
-  if (typeof data.imageDataUrl === 'string' && data.imageDataUrl.trim()) {
-    return data.imageDataUrl.trim();
-  }
-  if (typeof data.imageUrl === 'string' && data.imageUrl.trim()) {
-    return data.imageUrl.trim();
-  }
-  if (typeof data.url === 'string' && data.url.trim()) {
-    return data.url.trim();
-  }
-  if (typeof data.image === 'string' && data.image.trim()) {
-    const raw = data.image.trim();
-    return raw.startsWith('data:') || raw.startsWith('http')
-      ? raw
-      : `data:image/jpeg;base64,${raw}`;
-  }
-  if (typeof data.base64 === 'string' && data.base64.trim()) {
-    const raw = data.base64.trim();
-    return raw.startsWith('data:') ? raw : `data:image/jpeg;base64,${raw}`;
-  }
-  return '';
-}
-
 export const api = {
-  chat: (messages) =>
-    request('/api/chat', {
+  async chat(messages) {
+    const response = await fetch(buildApiUrl('/api/chat'), {
       method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
       body: JSON.stringify({ messages }),
-    }),
-
-  generateImage: async (payload) => {
-    const data = await request('/api/generate-image', {
-      method: 'POST',
-      body: JSON.stringify(payload),
     });
 
-    if (data?.error) {
-      throw new Error(data.error);
-    }
-
-    const imageDataUrl = resolveImageSource(data);
-    if (!imageDataUrl) {
-      throw new Error(
-        data?.message || 'O servidor respondeu sem devolver nenhuma imagem válida.'
-      );
-    }
-
-    return {
-      ...data,
-      imageDataUrl,
-      provider: data?.provider || 'Serviço de Imagens',
-    };
+    return parseResponseBody(response, 'Erro ao comunicar com o assistente.');
   },
 
-  buildWebsite: (payload) =>
-    request('/api/build-website', {
+  async transcribeAudio(audioBase64, mimeType = 'audio/webm') {
+    const response = await fetch(buildApiUrl('/api/transcribe'), {
       method: 'POST',
-      body: JSON.stringify(payload),
-    }),
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ audioBase64, mimeType }),
+    });
 
-  runTool: (tool, payload) =>
-    request('/api/tool', {
+    return parseResponseBody(response, 'Erro ao transcrever o áudio.');
+  },
+
+  async generateImage({ prompt, style = 'realista', aspectRatio = '1:1' }) {
+    const response = await fetch(buildApiUrl('/api/generate-image'), {
       method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        prompt,
+        style,
+        aspectRatio,
+      }),
+    });
+
+    return parseResponseBody(response, 'Erro ao gerar imagem.');
+  },
+
+  async searchImage(query) {
+    const response = await fetch(
+      buildApiUrl(`/api/search-image?q=${encodeURIComponent(String(query || '').trim())}`)
+    );
+
+    return parseResponseBody(response, 'Erro ao pesquisar imagem.');
+  },
+
+  async buildWebsite({ prompt, template, primaryColor, accentColor, existingProject }) {
+    const response = await fetch(buildApiUrl('/api/build-website'), {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        prompt,
+        template,
+        primaryColor,
+        accentColor,
+        existingProject,
+      }),
+    });
+
+    return parseResponseBody(response, 'Erro ao gerar o website.');
+  },
+
+  async runTool({ tool, payload }) {
+    const response = await fetch(buildApiUrl('/api/tool'), {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
       body: JSON.stringify({ tool, payload }),
-    }),
+    });
 
-  sendContact: (payload) =>
-    request('/api/contact', {
-      method: 'POST',
-      body: JSON.stringify(payload),
-    }),
+    return parseResponseBody(response, 'Erro ao processar ferramenta de texto.');
+  },
 };
