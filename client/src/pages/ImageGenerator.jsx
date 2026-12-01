@@ -31,24 +31,17 @@ const QUICK_IDEAS = [
   'Retrato estilizado de arquiteta cibernética num estúdio moderno com luz volumétrica',
 ];
 
-function drawBananaIllustration(ctx, cx, cy, scale) {
+function drawBanana(ctx, cx, cy, scale) {
   ctx.save();
   ctx.translate(cx, cy);
   ctx.scale(scale, scale);
 
-  // Sombra suave sob a banana
-  ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
-  ctx.beginPath();
-  ctx.ellipse(10, 92, 115, 22, -0.08, 0, Math.PI * 2);
-  ctx.fill();
+  const grad = ctx.createLinearGradient(-110, -80, 115, 70);
+  grad.addColorStop(0, '#fef08a');
+  grad.addColorStop(0.5, '#facc15');
+  grad.addColorStop(1, '#ca8a04');
 
-  // Corpo curvado da banana
-  const bananaGrad = ctx.createLinearGradient(-110, -85, 115, 75);
-  bananaGrad.addColorStop(0, '#fef08a');
-  bananaGrad.addColorStop(0.45, '#facc15');
-  bananaGrad.addColorStop(1, '#ca8a04');
-
-  ctx.fillStyle = bananaGrad;
+  ctx.fillStyle = grad;
   ctx.strokeStyle = '#854d0e';
   ctx.lineWidth = 4;
 
@@ -62,16 +55,6 @@ function drawBananaIllustration(ctx, cx, cy, scale) {
   ctx.fill();
   ctx.stroke();
 
-  // Brilho superior na casca
-  ctx.strokeStyle = 'rgba(255, 255, 255, 0.55)';
-  ctx.lineWidth = 5;
-  ctx.lineCap = 'round';
-  ctx.beginPath();
-  ctx.moveTo(-88, -46);
-  ctx.bezierCurveTo(-35, -76, 35, -62, 86, 14);
-  ctx.stroke();
-
-  // Talo superior
   ctx.fillStyle = '#713f12';
   ctx.beginPath();
   ctx.moveTo(-115, -52);
@@ -81,7 +64,6 @@ function drawBananaIllustration(ctx, cx, cy, scale) {
   ctx.closePath();
   ctx.fill();
 
-  // Ponta inferior escura
   ctx.fillStyle = '#422006';
   ctx.beginPath();
   ctx.arc(112, 48, 8, 0, Math.PI * 2);
@@ -90,7 +72,7 @@ function drawBananaIllustration(ctx, cx, cy, scale) {
   ctx.restore();
 }
 
-function buildCanvasImage(promptText, styleText, ratioValue) {
+function buildFallbackImage(promptText, styleText, ratioValue) {
   const ratio = ASPECT_RATIOS.find((r) => r.value === ratioValue) || ASPECT_RATIOS[0];
   const canvas = document.createElement('canvas');
   canvas.width = ratio.w;
@@ -100,23 +82,8 @@ function buildCanvasImage(promptText, styleText, ratioValue) {
 
   const bg = ctx.createLinearGradient(0, 0, ratio.w, ratio.h);
   bg.addColorStop(0, '#090b1a');
-  bg.addColorStop(0.55, '#171936');
   bg.addColorStop(1, '#082338');
   ctx.fillStyle = bg;
-  ctx.fillRect(0, 0, ratio.w, ratio.h);
-
-  const glow = ctx.createRadialGradient(
-    ratio.w * 0.5,
-    ratio.h * 0.45,
-    20,
-    ratio.w * 0.5,
-    ratio.h * 0.45,
-    Math.max(ratio.w, ratio.h) * 0.45
-  );
-  glow.addColorStop(0, 'rgba(250, 204, 21, 0.22)');
-  glow.addColorStop(0.6, 'rgba(34, 211, 238, 0.12)');
-  glow.addColorStop(1, 'rgba(9, 11, 26, 0)');
-  ctx.fillStyle = glow;
   ctx.fillRect(0, 0, ratio.w, ratio.h);
 
   const minSide = Math.min(ratio.w, ratio.h);
@@ -125,16 +92,21 @@ function buildCanvasImage(promptText, styleText, ratioValue) {
   ctx.lineWidth = 2;
   ctx.strokeRect(pad, pad, ratio.w - pad * 2, ratio.h - pad * 2);
 
-  const scale = minSide / 340;
-  drawBananaIllustration(ctx, ratio.w * 0.5, ratio.h * 0.46, scale);
-
-  const cleanPrompt = String(promptText || '').trim();
-  if (cleanPrompt) {
-    ctx.fillStyle = '#e2e8f0';
-    ctx.font = `600 ${Math.max(16, Math.round(minSide * 0.024))}px sans-serif`;
+  const clean = String(promptText || '').trim();
+  if (clean.toLowerCase().includes('banana')) {
+    drawBanana(ctx, ratio.w * 0.5, ratio.h * 0.46, minSide / 340);
+  } else {
+    ctx.fillStyle = '#ffffff';
+    ctx.font = `700 ${Math.max(24, Math.round(minSide * 0.035))}px sans-serif`;
     ctx.textAlign = 'center';
-    const label = cleanPrompt.length > 68 ? `${cleanPrompt.slice(0, 65)}...` : cleanPrompt;
-    ctx.fillText(label, ratio.w * 0.5, ratio.h - pad - 24);
+    ctx.fillText(clean || 'Imagem gerada', ratio.w * 0.5, ratio.h * 0.5);
+  }
+
+  ctx.fillStyle = '#e2e8f0';
+  ctx.font = `600 ${Math.max(16, Math.round(minSide * 0.022))}px sans-serif`;
+  ctx.textAlign = 'center';
+  if (clean) {
+    ctx.fillText(clean.slice(0, 65), ratio.w * 0.5, ratio.h - pad - 24);
   }
 
   ctx.fillStyle = '#94a3b8';
@@ -145,13 +117,6 @@ function buildCanvasImage(promptText, styleText, ratioValue) {
   return canvas.toDataURL('image/png');
 }
 
-function getExt(mime = '') {
-  const m = String(mime).toLowerCase();
-  if (m.includes('png')) return 'png';
-  if (m.includes('webp')) return 'webp';
-  return 'jpg';
-}
-
 export default function ImageGenerator() {
   const [prompt, setPrompt] = useState('');
   const [style, setStyle] = useState('Cyberpunk Neon');
@@ -159,7 +124,6 @@ export default function ImageGenerator() {
 
   const [loading, setLoading] = useState(false);
   const [downloading, setDownloading] = useState(false);
-  const [opening, setOpening] = useState(false);
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState('');
 
@@ -168,35 +132,18 @@ export default function ImageGenerator() {
 
   const requestIdRef = useRef(0);
   const copyTimerRef = useRef(null);
-  const revokeTimersRef = useRef(new Set());
   const mountedRef = useRef(true);
-
-  function scheduleRevoke(url, ms = 20000) {
-    const t = setTimeout(() => {
-      revokeTimersRef.current.delete(t);
-      URL.revokeObjectURL(url);
-    }, ms);
-    revokeTimersRef.current.add(t);
-  }
 
   useEffect(() => {
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
       clearTimeout(copyTimerRef.current);
-      for (const t of revokeTimersRef.current) clearTimeout(t);
-      revokeTimersRef.current.clear();
     };
   }, []);
 
-  function commitCreation(creation) {
-    setCurrentImage(creation);
-    setRecentCreations((prev) => [creation, ...prev].slice(0, 8));
-  }
-
   async function handleGenerate(e) {
     if (e) e.preventDefault();
-
     const cleanPrompt = prompt.trim();
     if (cleanPrompt.length < 3) {
       setError('Escreve uma descrição com pelo menos 3 caracteres.');
@@ -207,7 +154,7 @@ export default function ImageGenerator() {
     setLoading(true);
     setError('');
 
-    const fallbackSrc = buildCanvasImage(cleanPrompt, style, aspectRatio);
+    const fallbackSrc = buildFallbackImage(cleanPrompt, style, aspectRatio);
 
     try {
       const data = await api.generateImage({
@@ -219,25 +166,30 @@ export default function ImageGenerator() {
       if (!mountedRef.current || reqId !== requestIdRef.current) return;
 
       const remoteSrc = data?.imageDataUrl || data?.imageUrl || data?.url || '';
-      commitCreation({
+      const creation = {
         id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
         prompt: cleanPrompt,
         style,
         aspectRatio,
         src: remoteSrc || fallbackSrc,
         fallbackSrc,
-      });
+      };
+
+      setCurrentImage(creation);
+      setRecentCreations((prev) => [creation, ...prev].slice(0, 8));
     } catch (err) {
       if (!mountedRef.current || reqId !== requestIdRef.current) return;
-      commitCreation({
+      const creation = {
         id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
         prompt: cleanPrompt,
         style,
         aspectRatio,
         src: fallbackSrc,
         fallbackSrc,
-      });
-      setError(err?.message || 'Servidor indisponível; gerada ilustração local.');
+      };
+      setCurrentImage(creation);
+      setRecentCreations((prev) => [creation, ...prev].slice(0, 8));
+      setError(err?.message || '');
     } finally {
       if (mountedRef.current && reqId === requestIdRef.current) {
         setLoading(false);
@@ -247,9 +199,8 @@ export default function ImageGenerator() {
 
   function handleImageError(item) {
     if (!item) return;
-    const nextSrc = item.fallbackSrc || buildCanvasImage(item.prompt, item.style, item.aspectRatio);
+    const nextSrc = item.fallbackSrc || buildFallbackImage(item.prompt, item.style, item.aspectRatio);
     if (!nextSrc || item.src === nextSrc) return;
-
     setCurrentImage((prev) => (prev && prev.id === item.id ? { ...prev, src: nextSrc } : prev));
     setRecentCreations((prev) =>
       prev.map((entry) => (entry.id === item.id ? { ...entry, src: nextSrc } : entry))
@@ -257,60 +208,52 @@ export default function ImageGenerator() {
   }
 
   async function handleOpen() {
-    if (!currentImage?.src || opening) return;
-    setOpening(true);
-    setError('');
+    if (!currentImage?.src) return;
     try {
       if (currentImage.src.startsWith('data:')) {
         const res = await fetch(currentImage.src);
         const blob = await res.blob();
-        const objUrl = URL.createObjectURL(blob);
-        scheduleRevoke(objUrl, 30000);
-        window.open(objUrl, '_blank', 'noopener,noreferrer');
+        const url = URL.createObjectURL(blob);
+        window.open(url, '_blank', 'noopener,noreferrer');
+        setTimeout(() => URL.revokeObjectURL(url), 20000);
       } else {
         window.open(currentImage.src, '_blank', 'noopener,noreferrer');
       }
     } catch {
-      if (mountedRef.current) setError('Não foi possível abrir a imagem.');
-    } finally {
-      if (mountedRef.current) setOpening(false);
+      window.open(currentImage.src, '_blank', 'noopener,noreferrer');
     }
   }
 
-  async function handleCopyPrompt() {
+  async function handleCopy() {
     const text = currentImage?.prompt || prompt.trim();
     if (!text) return;
     try {
       await navigator.clipboard.writeText(text);
-      if (!mountedRef.current) return;
       setCopied(true);
       clearTimeout(copyTimerRef.current);
       copyTimerRef.current = setTimeout(() => {
         if (mountedRef.current) setCopied(false);
       }, 1800);
     } catch {
-      if (mountedRef.current) setError('Não foi possível copiar o prompt.');
+      setError('Não foi possível copiar.');
     }
   }
 
   async function handleDownload() {
     if (!currentImage?.src || downloading) return;
     setDownloading(true);
-    setError('');
     try {
       const res = await fetch(currentImage.src);
-      if (!res.ok) throw new Error('Falha ao obter imagem.');
       const blob = await res.blob();
-      const ext = getExt(blob.type);
-      const objUrl = URL.createObjectURL(blob);
-      scheduleRevoke(objUrl, 15000);
-
-      const link = document.createElement('a');
-      link.href = objUrl;
-      link.download = `malam-ai-${Date.now()}.${ext}`;
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
+      const ext = blob.type.includes('png') ? 'png' : blob.type.includes('webp') ? 'webp' : 'jpg';
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `malam-ai-${Date.now()}.${ext}`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 15000);
     } catch {
       window.open(currentImage.src, '_blank', 'noopener,noreferrer');
     } finally {
@@ -448,7 +391,7 @@ export default function ImageGenerator() {
               <button
                 type="button"
                 onClick={handleOpen}
-                disabled={!currentImage?.src || opening}
+                disabled={!currentImage?.src}
                 className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 px-3 py-1.5 text-xs text-slate-200 hover:border-cyan-400 disabled:opacity-40"
               >
                 <ExternalLink className="h-3.5 w-3.5" />
@@ -457,7 +400,7 @@ export default function ImageGenerator() {
 
               <button
                 type="button"
-                onClick={handleCopyPrompt}
+                onClick={handleCopy}
                 disabled={!(currentImage?.prompt || prompt.trim())}
                 className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 px-3 py-1.5 text-xs text-slate-200 hover:border-cyan-400 disabled:opacity-40"
               >
