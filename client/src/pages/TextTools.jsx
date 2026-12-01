@@ -116,34 +116,34 @@ export default function TextTools({ mode }) {
   const Icon = header.icon;
 
   return (
-    <div className="relative mx-auto max-w-6xl px-4 py-10 sm:px-6">
+    <div className="relative mx-auto max-w-6xl overflow-x-clip px-3.5 py-6 sm:px-6 sm:py-10">
       <div className="pointer-events-none absolute -top-12 right-1/4 h-72 w-72 rounded-full bg-purple-600/15 blur-[120px]" />
       <div className="pointer-events-none absolute bottom-10 left-10 h-64 w-64 rounded-full bg-cyan-500/15 blur-[120px]" />
 
       {/* Cabeçalho */}
-      <div className="relative mb-8 flex flex-col gap-2">
+      <div className="relative mb-6 flex flex-col gap-2 sm:mb-8">
         <div className="inline-flex w-fit items-center gap-2 rounded-full border border-purple-500/30 bg-purple-950/35 px-3 py-1 text-[11px] font-medium text-purple-200">
           <Sparkles className="h-3.5 w-3.5 text-cyan-400" />
           <span>{header.badge}</span>
         </div>
-        <h1 className="flex items-center gap-3 text-2xl font-extrabold tracking-tight text-white sm:text-3xl">
-          <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-gradient-to-br from-purple-600/30 to-cyan-500/20 border border-purple-500/30 text-cyan-300">
+        <h1 className="flex items-center gap-2.5 text-2xl font-extrabold tracking-tight text-white sm:gap-3 sm:text-3xl">
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl border border-purple-500/30 bg-gradient-to-br from-purple-600/30 to-cyan-500/20 text-cyan-300 sm:h-11 sm:w-11">
             <Icon className="h-5 w-5" />
           </span>
           <span className="gradient-text">{header.title}</span>
         </h1>
-        <p className="max-w-2xl text-sm text-slate-400">{header.desc}</p>
+        <p className="max-w-2xl text-xs text-slate-400 sm:text-sm">{header.desc}</p>
       </div>
 
-      <div className="relative grid gap-7 lg:grid-cols-12">
+      <div className="relative grid gap-5 sm:gap-7 lg:grid-cols-12">
         {/* Formulário */}
         <form
           onSubmit={handleRun}
-          className="glass-card space-y-4 rounded-2xl p-6 shadow-xl shadow-black/30 lg:col-span-6"
+          className="glass-card space-y-4 rounded-2xl p-4 shadow-xl shadow-black/30 sm:p-6 lg:col-span-6"
         >
           {mode === 'writer' && (
             <>
-              <div className="grid gap-3 sm:grid-cols-2">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
                   <label className="mb-1.5 block text-xs font-medium text-slate-300">
                     Tipo de documento
@@ -151,7 +151,7 @@ export default function TextTools({ mode }) {
                   <select
                     value={writerCat}
                     onChange={(e) => setWriterCat(e.target.value)}
-                    className="w-full rounded-xl border border-slate-700/90 bg-slate-950/80 px-3 py-2.5 text-sm text-white outline-none transition focus:border-cyan-400"
+                    className="min-h-[44px] w-full rounded-xl border border-slate-700/90 bg-slate-950/80 px-3 py-2.5 text-sm text-white outline-none transition focus:border-cyan-400"
                   >
                     <option>Email</option>
                     <option>Currículo</option>
@@ -166,7 +166,7 @@ export default function TextTools({ mode }) {
                   <select
                     value={writerTone}
                     onChange={(e) => setWriterTone(e.target.value)}
-                    className="w-full rounded-xl border border-slate-700/90 bg-slate-950/80 px-3 py-2.5 text-sm text-white outline-none transition focus:border-purple-500"
+                    className="min-h-[44px] w-full rounded-xl border border-slate-700/90 bg-slate-950/80 px-3 py-2.5 text-sm text-white outline-none transition focus:border-purple-500"
                   >
                     <option>Profissional</option>
                     <option>Persuasivo</option>
@@ -186,7 +186,7 @@ export default function TextTools({ mode }) {
                   value={writerTopic}
                   onChange={(e) => setWriterTopic(e.target.value)}
                   placeholder="Ex: Candidatura a estágio em desenvolvimento web..."
-                  className="w-full rounded-xl border border-slate-700/90 bg-slate-950/80 px-3.5 py-3 text-sm text-white placeholder-slate-500 outline-none transition focus:border-cyan-400"
+                  className="min-h-[44px] w-full rounded-xl border border-slate-700/90 bg-slate-950/80 px-3.5 py-3 text-sm text-white placeholder-slate-500 outline-none transition focus:border-cyan-400"
                 />
               </div>
 
@@ -211,7 +211,7 @@ export default function TextTools({ mode }) {
                 <select
                   value={sourceLang}
                   onChange={(e) => setSourceLang(e.target.value)}
-                  className="flex-1 rounded-xl border border-slate-700/90 bg-slate-950/80 px-3 py-2.5 text-sm text-white outline-none transition focus:border-purple-500"
+                  className="min-h-[44px] flex-1 rounded-xl border border-slate-700/90 bg-slate-950/80 px-3 py-2.5 text-sm text-white outline-none transition focus:border-purple-500"
                 >
                   {LANGS.map((l) => (
                     <option key={l}>{l}</option>
@@ -221,14 +221,14 @@ export default function TextTools({ mode }) {
                   type="button"
                   onClick={swapLanguages}
                   title="Trocar idiomas"
-                  className="flex items-center justify-center rounded-xl border border-slate-700/90 bg-slate-900/80 p-2.5 text-slate-300 transition hover:border-cyan-400 hover:text-cyan-300"
+                  className="flex min-h-[42px] items-center justify-center self-center rounded-xl border border-slate-700/90 bg-slate-900/80 p-2.5 text-slate-300 transition hover:border-cyan-400 hover:text-cyan-300 sm:self-auto"
                 >
                   <ArrowLeftRight className="h-4 w-4" />
                 </button>
                 <select
                   value={targetLang}
                   onChange={(e) => setTargetLang(e.target.value)}
-                  className="flex-1 rounded-xl border border-slate-700/90 bg-slate-950/80 px-3 py-2.5 text-sm text-white outline-none transition focus:border-cyan-400"
+                  className="min-h-[44px] flex-1 rounded-xl border border-slate-700/90 bg-slate-950/80 px-3 py-2.5 text-sm text-white outline-none transition focus:border-cyan-400"
                 >
                   {LANGS.filter((l) => l !== 'Detetar automaticamente').map((l) => (
                     <option key={l}>{l}</option>
@@ -241,7 +241,7 @@ export default function TextTools({ mode }) {
                   Texto original
                 </label>
                 <textarea
-                  rows={6}
+                  rows={5}
                   required
                   value={translateText}
                   onChange={(e) => setTranslateText(e.target.value)}
@@ -261,7 +261,7 @@ export default function TextTools({ mode }) {
                 <select
                   value={ideaCat}
                   onChange={(e) => setIdeaCat(e.target.value)}
-                  className="w-full rounded-xl border border-slate-700/90 bg-slate-950/80 px-3 py-2.5 text-sm text-white outline-none transition focus:border-cyan-400"
+                  className="min-h-[44px] w-full rounded-xl border border-slate-700/90 bg-slate-950/80 px-3 py-2.5 text-sm text-white outline-none transition focus:border-cyan-400"
                 >
                   <option>Negócio</option>
                   <option>Aplicação</option>
@@ -279,7 +279,7 @@ export default function TextTools({ mode }) {
                   value={ideaArea}
                   onChange={(e) => setIdeaArea(e.target.value)}
                   placeholder="Ex: educação, saúde, IA, comércio local..."
-                  className="w-full rounded-xl border border-slate-700/90 bg-slate-950/80 px-3.5 py-3 text-sm text-white placeholder-slate-500 outline-none transition focus:border-purple-500"
+                  className="min-h-[44px] w-full rounded-xl border border-slate-700/90 bg-slate-950/80 px-3.5 py-3 text-sm text-white placeholder-slate-500 outline-none transition focus:border-purple-500"
                 />
               </div>
 
@@ -292,7 +292,7 @@ export default function TextTools({ mode }) {
                   value={ideaBudget}
                   onChange={(e) => setIdeaBudget(e.target.value)}
                   placeholder="Ex: baixo custo, equipa de 2 pessoas (opcional)..."
-                  className="w-full rounded-xl border border-slate-700/90 bg-slate-950/80 px-3.5 py-3 text-sm text-white placeholder-slate-500 outline-none transition focus:border-cyan-400"
+                  className="min-h-[44px] w-full rounded-xl border border-slate-700/90 bg-slate-950/80 px-3.5 py-3 text-sm text-white placeholder-slate-500 outline-none transition focus:border-cyan-400"
                 />
               </div>
             </>
@@ -301,7 +301,7 @@ export default function TextTools({ mode }) {
           <button
             type="submit"
             disabled={loading}
-            className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-purple-600 via-indigo-600 to-cyan-500 py-3 text-sm font-semibold text-white shadow-lg shadow-purple-600/25 transition hover:opacity-95 disabled:cursor-not-allowed disabled:opacity-50"
+            className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-purple-600 via-indigo-600 to-cyan-500 py-3 text-sm font-semibold text-white shadow-lg shadow-purple-600/25 transition hover:opacity-95 disabled:cursor-not-allowed disabled:opacity-50"
           >
             {loading && <Loader2 className="h-4 w-4 animate-spin" />}
             <span>{loading ? 'A processar com IA...' : header.cta}</span>
@@ -315,7 +315,7 @@ export default function TextTools({ mode }) {
         </form>
 
         {/* Resultado */}
-        <div className="glass-card flex min-h-[380px] flex-col rounded-2xl p-6 shadow-xl shadow-black/30 lg:col-span-6">
+        <div className="glass-card flex min-h-[320px] flex-col rounded-2xl p-4 shadow-xl shadow-black/30 sm:min-h-[380px] sm:p-6 lg:col-span-6">
           <div className="mb-3.5 flex items-center justify-between gap-2 border-b border-slate-800/80 pb-3">
             <div className="flex items-center gap-2">
               <span className="h-2 w-2 rounded-full bg-cyan-400" />
@@ -331,7 +331,7 @@ export default function TextTools({ mode }) {
               <button
                 type="button"
                 onClick={handleCopy}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900/90 px-3 py-1.5 text-xs font-medium text-slate-200 transition hover:border-cyan-400 hover:text-white"
+                className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900/90 px-3 py-1.5 text-xs font-medium text-slate-200 transition hover:border-cyan-400 hover:text-white"
               >
                 {copied ? (
                   <>
@@ -348,9 +348,9 @@ export default function TextTools({ mode }) {
             )}
           </div>
 
-          <div className="flex-1 overflow-y-auto whitespace-pre-wrap rounded-xl border border-slate-800/90 bg-[#070811] p-4 text-sm leading-relaxed text-slate-200">
+          <div className="flex-1 overflow-y-auto whitespace-pre-wrap break-words rounded-xl border border-slate-800/90 bg-[#070811] p-3.5 text-sm leading-relaxed text-slate-200 sm:p-4">
             {loading ? (
-              <div className="flex h-full min-h-[240px] flex-col items-center justify-center gap-3 text-slate-400">
+              <div className="flex h-full min-h-[200px] flex-col items-center justify-center gap-3 text-slate-400 sm:min-h-[240px]">
                 <Loader2 className="h-7 w-7 animate-spin text-cyan-400" />
                 <span className="text-xs">A gerar resposta com o MALAM AI...</span>
               </div>

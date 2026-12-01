@@ -197,20 +197,20 @@ export default function WebsiteBuilder() {
   }
 
   return (
-    <div className="relative mx-auto max-w-7xl px-4 py-8 sm:px-6">
+    <div className="relative mx-auto max-w-7xl overflow-x-clip px-3.5 py-6 sm:px-6 sm:py-8">
       {/* Glow ambiental */}
       <div className="pointer-events-none absolute -top-16 left-1/4 h-72 w-72 rounded-full bg-purple-600/15 blur-[120px]" />
       <div className="pointer-events-none absolute top-24 right-10 h-64 w-64 rounded-full bg-cyan-500/15 blur-[120px]" />
 
       {/* Cabeçalho do Estúdio */}
-      <div className="relative mb-7 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-purple-500/20 bg-[#0B0C16]/90 p-5 backdrop-blur-xl">
+      <div className="relative mb-6 flex flex-col justify-between gap-4 rounded-2xl border border-purple-500/20 bg-[#0B0C16]/90 p-4 backdrop-blur-xl sm:mb-7 sm:flex-row sm:items-center sm:p-5">
         <div className="space-y-1">
           <div className="inline-flex items-center gap-2 rounded-full border border-cyan-400/25 bg-cyan-950/30 px-3 py-1 text-[11px] font-medium text-cyan-200">
-            <Shield className="h-3.5 w-3.5 text-cyan-400" />
+            <Shield className="h-3.5 w-3.5 shrink-0 text-cyan-400" />
             <span>Sandbox Isolada • React + HTML/CSS/JS</span>
           </div>
-          <h1 className="flex items-center gap-2.5 text-2xl font-extrabold tracking-tight text-white sm:text-3xl">
-            <Code2 className="h-7 w-7 text-purple-400" />
+          <h1 className="flex items-center gap-2 text-xl font-extrabold tracking-tight text-white sm:gap-2.5 sm:text-3xl">
+            <Code2 className="h-6 w-6 shrink-0 text-purple-400 sm:h-7 sm:w-7" />
             <span>
               MALAM <span className="gradient-text">Web Studio</span>
             </span>
@@ -221,11 +221,11 @@ export default function WebsiteBuilder() {
         </div>
 
         {project && (
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:flex-wrap sm:items-center">
             <button
               type="button"
               onClick={handleSaveProject}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-700/80 bg-slate-900/90 px-3.5 py-2 text-xs font-semibold text-slate-200 transition hover:border-purple-400/60 hover:text-white"
+              className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl border border-slate-700/80 bg-slate-900/90 px-3.5 py-2 text-xs font-semibold text-slate-200 transition hover:border-purple-400/60 hover:text-white"
             >
               <Save className="h-4 w-4 text-purple-400" />
               <span>Guardar</span>
@@ -233,7 +233,7 @@ export default function WebsiteBuilder() {
             <button
               type="button"
               onClick={handleExportZip}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-700/80 bg-slate-900/90 px-3.5 py-2 text-xs font-semibold text-slate-200 transition hover:border-cyan-400/60 hover:text-white"
+              className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl border border-slate-700/80 bg-slate-900/90 px-3.5 py-2 text-xs font-semibold text-slate-200 transition hover:border-cyan-400/60 hover:text-white"
             >
               <Download className="h-4 w-4 text-cyan-400" />
               <span>Exportar ZIP</span>
@@ -241,7 +241,7 @@ export default function WebsiteBuilder() {
             <button
               type="button"
               onClick={handlePublish}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-purple-600 via-indigo-600 to-cyan-500 px-4 py-2 text-xs font-semibold text-white shadow-lg shadow-purple-600/25 transition hover:opacity-95"
+              className="col-span-2 inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-purple-600 via-indigo-600 to-cyan-500 px-4 py-2 text-xs font-semibold text-white shadow-lg shadow-purple-600/25 transition hover:opacity-95 sm:col-span-1"
             >
               <Globe className="h-4 w-4" />
               <span>Publicar</span>
@@ -250,12 +250,12 @@ export default function WebsiteBuilder() {
         )}
       </div>
 
-      <div className="relative grid gap-6 lg:grid-cols-12">
+      <div className="relative grid gap-5 sm:gap-6 lg:grid-cols-12">
         {/* Painel Esquerdo: Controles e Prompt */}
-        <div className="space-y-5 lg:col-span-4">
+        <div className="space-y-4 sm:space-y-5 lg:col-span-4">
           <form
             onSubmit={handleCreate}
-            className="glass-card space-y-4 rounded-2xl p-5 shadow-xl shadow-black/30"
+            className="glass-card space-y-4 rounded-2xl p-4 shadow-xl shadow-black/30 sm:p-5"
           >
             <div className="flex items-center justify-between border-b border-slate-800/80 pb-3">
               <span className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-purple-300">
@@ -272,7 +272,7 @@ export default function WebsiteBuilder() {
               <select
                 value={template}
                 onChange={(e) => setTemplate(e.target.value)}
-                className="w-full rounded-xl border border-slate-700/90 bg-slate-950/80 px-3 py-2.5 text-sm text-white outline-none transition focus:border-cyan-400"
+                className="min-h-[44px] w-full rounded-xl border border-slate-700/90 bg-slate-950/80 px-3 py-2.5 text-sm text-white outline-none transition focus:border-cyan-400"
               >
                 {TEMPLATES.map((t) => (
                   <option key={t} value={t}>
@@ -282,7 +282,7 @@ export default function WebsiteBuilder() {
               </select>
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 sm:gap-3">
               <div className="rounded-xl border border-slate-800/90 bg-slate-950/60 p-2.5">
                 <label className="mb-1.5 flex items-center gap-1.5 text-[11px] font-medium text-slate-300">
                   <Palette className="h-3.5 w-3.5 text-purple-400" />
@@ -293,7 +293,7 @@ export default function WebsiteBuilder() {
                     type="color"
                     value={primaryColor}
                     onChange={(e) => setPrimaryColor(e.target.value)}
-                    className="h-8 w-10 shrink-0 cursor-pointer rounded-lg border border-slate-700 bg-transparent p-0.5"
+                    className="h-9 w-11 shrink-0 cursor-pointer rounded-lg border border-slate-700 bg-transparent p-0.5"
                   />
                   <span className="font-mono text-xs uppercase text-slate-400">
                     {primaryColor}
@@ -311,7 +311,7 @@ export default function WebsiteBuilder() {
                     type="color"
                     value={accentColor}
                     onChange={(e) => setAccentColor(e.target.value)}
-                    className="h-8 w-10 shrink-0 cursor-pointer rounded-lg border border-slate-700 bg-transparent p-0.5"
+                    className="h-9 w-11 shrink-0 cursor-pointer rounded-lg border border-slate-700 bg-transparent p-0.5"
                   />
                   <span className="font-mono text-xs uppercase text-slate-400">
                     {accentColor}
@@ -337,7 +337,7 @@ export default function WebsiteBuilder() {
             <button
               type="submit"
               disabled={loading || !prompt.trim()}
-              className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-purple-600 via-indigo-600 to-cyan-500 py-3 text-sm font-semibold text-white shadow-lg shadow-purple-600/25 transition hover:opacity-95 disabled:cursor-not-allowed disabled:opacity-50"
+              className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-purple-600 via-indigo-600 to-cyan-500 py-3 text-sm font-semibold text-white shadow-lg shadow-purple-600/25 transition hover:opacity-95 disabled:cursor-not-allowed disabled:opacity-50"
             >
               {loading ? (
                 <Loader2 className="h-4 w-4 animate-spin" />
@@ -351,7 +351,7 @@ export default function WebsiteBuilder() {
           {project && (
             <form
               onSubmit={handleEditWithAI}
-              className="glass-card space-y-3 rounded-2xl border border-cyan-500/25 p-5 shadow-xl shadow-black/30"
+              className="glass-card space-y-3 rounded-2xl border border-cyan-500/25 p-4 shadow-xl shadow-black/30 sm:p-5"
             >
               <div className="flex items-center justify-between border-b border-slate-800/80 pb-2.5">
                 <h2 className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-cyan-300">
@@ -373,7 +373,7 @@ export default function WebsiteBuilder() {
               <button
                 type="submit"
                 disabled={loading || !editPrompt.trim()}
-                className="w-full rounded-xl border border-cyan-500/40 bg-cyan-950/40 py-2.5 text-xs font-semibold text-cyan-200 transition hover:bg-cyan-900/50 disabled:cursor-not-allowed disabled:opacity-50"
+                className="min-h-[42px] w-full rounded-xl border border-cyan-500/40 bg-cyan-950/40 py-2.5 text-xs font-semibold text-cyan-200 transition hover:bg-cyan-900/50 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 Aplicar Alteração
               </button>
@@ -393,7 +393,7 @@ export default function WebsiteBuilder() {
               rel="noreferrer"
               className="flex items-center justify-between gap-2 rounded-xl border border-cyan-500/40 bg-cyan-950/40 p-3.5 text-xs font-medium text-cyan-200 transition hover:bg-cyan-950/60"
             >
-              <span className="truncate">{publishedUrl}</span>
+              <span className="min-w-0 truncate">{publishedUrl}</span>
               <ExternalLink className="h-4 w-4 shrink-0 text-cyan-300" />
             </a>
           )}
@@ -406,9 +406,9 @@ export default function WebsiteBuilder() {
         </div>
 
         {/* Painel Direito: Viewport / Código */}
-        <div className="glass-card flex min-h-[620px] flex-col overflow-hidden rounded-2xl shadow-2xl shadow-black/40 lg:col-span-8">
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800/90 bg-slate-950/70 px-4 py-3">
-            <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-slate-800 bg-slate-900/80 p-1">
+        <div className="glass-card flex min-h-[420px] flex-col overflow-hidden rounded-2xl shadow-2xl shadow-black/40 sm:min-h-[540px] lg:col-span-8 lg:min-h-[620px]">
+          <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-slate-800/90 bg-slate-950/70 px-3 py-3 sm:px-4">
+            <div className="flex w-full flex-wrap items-center gap-1 rounded-xl border border-slate-800 bg-slate-900/80 p-1 sm:w-auto sm:gap-1.5">
               {[
                 { id: 'preview', label: 'Pré-visualização' },
                 { id: 'react', label: 'React (App.jsx)' },
@@ -418,7 +418,7 @@ export default function WebsiteBuilder() {
                   key={item.id}
                   type="button"
                   onClick={() => setTab(item.id)}
-                  className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                  className={`flex-1 rounded-lg px-2.5 py-2 text-[11px] font-semibold transition sm:flex-initial sm:px-3 sm:py-1.5 sm:text-xs ${
                     tab === item.id
                       ? 'bg-gradient-to-r from-purple-600 to-cyan-600 text-white shadow'
                       : 'text-slate-400 hover:text-white'
@@ -429,17 +429,17 @@ export default function WebsiteBuilder() {
               ))}
             </div>
 
-            <div className="flex items-center gap-2.5">
+            <div className="flex w-full items-center justify-between gap-2.5 sm:w-auto sm:justify-end">
               {project && (
                 <>
-                  <span className="hidden text-xs font-medium text-slate-400 sm:inline">
+                  <span className="truncate text-xs font-medium text-slate-400">
                     {project.title}
                   </span>
                   {tab !== 'preview' && (
                     <button
                       type="button"
                       onClick={handleCopyActiveCode}
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-xs font-medium text-slate-200 transition hover:border-cyan-400"
+                      className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-xs font-medium text-slate-200 transition hover:border-cyan-400"
                     >
                       {copiedCode ? (
                         <>
@@ -461,7 +461,7 @@ export default function WebsiteBuilder() {
 
           <div className="relative flex-1 bg-[#070811]">
             {!project ? (
-              <div className="flex h-full min-h-[560px] flex-col items-center justify-center p-8 text-center">
+              <div className="flex h-full min-h-[360px] flex-col items-center justify-center p-6 text-center sm:min-h-[520px] sm:p-8">
                 <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl border border-purple-500/25 bg-purple-950/30 text-purple-300">
                   <Code2 className="h-7 w-7" />
                 </div>
@@ -469,7 +469,8 @@ export default function WebsiteBuilder() {
                   Nenhum website gerado ainda
                 </p>
                 <p className="mt-1 max-w-md text-xs text-slate-500">
-                  Preenche o formulário à esquerda e clica em <strong className="text-slate-300">Gerar Website</strong> para ver o resultado ao vivo e inspecionar o código.
+                  Preenche o formulário à esquerda e clica em{' '}
+                  <strong className="text-slate-300">Gerar Website</strong> para ver o resultado ao vivo e inspecionar o código.
                 </p>
               </div>
             ) : tab === 'preview' ? (
@@ -477,14 +478,14 @@ export default function WebsiteBuilder() {
                 title="Pré-visualização Segura MALAM AI"
                 sandbox="allow-scripts"
                 srcDoc={srcDoc}
-                className="h-full min-h-[570px] w-full bg-white"
+                className="h-[390px] w-full bg-white sm:h-[520px] lg:h-[570px]"
               />
             ) : tab === 'react' ? (
-              <pre className="h-[570px] overflow-auto p-5 font-mono text-xs leading-relaxed text-cyan-200">
+              <pre className="h-[390px] w-full max-w-full overflow-auto p-4 font-mono text-xs leading-relaxed text-cyan-200 sm:h-[520px] sm:p-5 lg:h-[570px]">
                 <code>{project.reactApp}</code>
               </pre>
             ) : (
-              <pre className="h-[570px] overflow-auto p-5 font-mono text-xs leading-relaxed text-purple-200">
+              <pre className="h-[390px] w-full max-w-full overflow-auto p-4 font-mono text-xs leading-relaxed text-purple-200 sm:h-[520px] sm:p-5 lg:h-[570px]">
                 <code>{srcDoc}</code>
               </pre>
             )}

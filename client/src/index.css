@@ -2,117 +2,15 @@
 @tailwind components;
 @tailwind utilities;
 
-:root {
-  --bg-page: #05050a;
-  --bg-surface: #121126;
-  --bg-elevated: #181730;
-  --border-violet: rgba(168, 85, 247, 0.28);
-  --text-main: #f8fafc;
-  --text-muted: #94a3b8;
-}
-
-html.light {
-  --bg-page: #f5f3ff;
-  --bg-surface: #ffffff;
-  --bg-elevated: #ede9fe;
-  --border-violet: rgba(124, 58, 237, 0.2);
-  --text-main: #0f172a;
-  --text-muted: #475569;
-}
-
 html,
-body,
-#root {
-  min-height: 100%;
-  background-color: var(--bg-page);
-  color: var(--text-main);
-  overflow-x: hidden;
-  transition: background-color 0.2s ease, color 0.2s ease;
-}
-
 body {
-  background-image:
-    radial-gradient(circle at 18% 12%, rgba(168, 85, 247, 0.22), transparent 42%),
-    radial-gradient(circle at 82% 18%, rgba(59, 130, 246, 0.2), transparent 40%),
-    radial-gradient(circle at 50% 88%, rgba(139, 92, 246, 0.14), transparent 48%);
+  max-width: 100%;
+  overflow-x: hidden;
+  background-color: #05050a;
 }
 
-html.light body {
-  background-image:
-    radial-gradient(circle at 15% 10%, rgba(124, 58, 237, 0.08), transparent 42%),
-    radial-gradient(circle at 85% 15%, rgba(217, 70, 239, 0.06), transparent 40%);
-}
-
-::selection {
-  background-color: rgba(168, 85, 247, 0.35);
-  color: #ffffff;
-}
-
-*::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
-}
-
-*::-webkit-scrollbar-track {
-  background: transparent;
-}
-
-*::-webkit-scrollbar-thumb {
-  background: rgba(168, 85, 247, 0.35);
-  border-radius: 9999px;
-}
-
-*::-webkit-scrollbar-thumb:hover {
-  background: rgba(59, 130, 246, 0.65);
-}
-
-@layer utilities {
-  .cyber-bg {
-    background-color: #05050a;
-    background-image:
-      radial-gradient(circle at 18% 12%, rgba(168, 85, 247, 0.22), transparent 42%),
-      radial-gradient(circle at 82% 18%, rgba(59, 130, 246, 0.2), transparent 40%),
-      radial-gradient(circle at 50% 88%, rgba(139, 92, 246, 0.14), transparent 48%);
-  }
-
-  .cyber-glass {
-    background: rgba(12, 12, 24, 0.68);
-    backdrop-filter: blur(16px);
-    -webkit-backdrop-filter: blur(16px);
-    border: 1px solid rgba(168, 85, 247, 0.28);
-    box-shadow:
-      0 10px 30px -10px rgba(0, 0, 0, 0.75),
-      inset 0 1px 0 0 rgba(255, 255, 255, 0.06);
-  }
-
-  .cyber-glass-hover {
-    transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1),
-      border-color 0.28s ease,
-      box-shadow 0.28s ease;
-  }
-
-  .cyber-glass-hover:hover {
-    transform: translateY(-4px);
-    border-color: rgba(56, 189, 248, 0.65);
-    box-shadow:
-      0 18px 38px -12px rgba(0, 0, 0, 0.85),
-      0 0 24px rgba(168, 85, 247, 0.28),
-      0 0 16px rgba(59, 130, 246, 0.22);
-  }
-
-  .neon-btn {
-    background: linear-gradient(135deg, #7c3aed 0%, #9333ea 48%, #2563eb 100%);
-    box-shadow:
-      0 0 20px rgba(147, 51, 234, 0.45),
-      0 0 36px rgba(37, 99, 235, 0.25);
-    transition: transform 0.22s ease, box-shadow 0.22s ease, filter 0.22s ease;
-  }
-
-  .neon-btn:hover {
-    transform: translateY(-2px);
-    filter: brightness(1.08);
-    box-shadow:
-      0 0 26px rgba(168, 85, 247, 0.7),
-      0 0 44px rgba(56, 189, 248, 0.4);
-  }
+pre,
+code {
+  max-width: 100%;
+  overflow-x: auto;
 }
