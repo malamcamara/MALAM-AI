@@ -3,6 +3,7 @@ import {
   Check,
   Copy,
   Download,
+  ExternalLink,
   Image as ImageIcon,
   Loader2,
   Sparkles,
@@ -19,9 +20,9 @@ const STYLES = [
 ];
 
 const ASPECT_RATIOS = [
-  { label: '1:1 Quadrado', value: '1:1' },
-  { label: '16:9 Panorâmico', value: '16:9' },
-  { label: '9:16 Vertical', value: '9:16' },
+  { label: '1:1 Quadrado', value: '1:1', w: 900, h: 900 },
+  { label: '16:9 Panorâmico', value: '16:9', w: 1280, h: 720 },
+  { label: '9:16 Vertical', value: '9:16', w: 720, h: 1280 },
 ];
 
 const QUICK_IDEAS = [
@@ -30,13 +31,84 @@ const QUICK_IDEAS = [
   'Retrato estilizado de arquiteta cibernética num estúdio moderno com luz volumétrica',
 ];
 
-function getExtensionFromMime(mimeType = '') {
-  const clean = String(mimeType).toLowerCase();
-  if (clean.includes('png')) return 'png';
-  if (clean.includes('webp')) return 'webp';
-  if (clean.includes('gif')) return 'gif';
-  if (clean.includes('svg')) return 'svg';
-  return 'jpg';
+function createLocalCanvasImage(promptText, styleText, ratioValue) {
+  const ratio = ASPECT_RATIOS.find((r) => r.value === ratioValue) || ASPECT_RATIOS[0];
+  const canvas = document.createElement('canvas');
+  canvas.width = ratio.w;
+  canvas.height = ratio.h;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return '';
+
+  const grad = ctx.createLinearGradient(0, 0, ratio.w, ratio.h);
+  grad.addColorStop(0, '#070714');
+  grad.addColorStop(0.5, '#1e1038');
+  grad.addColorStop(1, '#06283d');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, ratio.w, ratio.h);
+
+  const glow1 = ctx.createRadialGradient(
+    ratio.w * 0.25,
+    ratio.h * 0.28,
+    20,
+    ratio.w * 0.25,
+    ratio.h * 0.28,
+    Math.max(ratio.w, ratio.h) * 0.45
+  );
+  glow1.addColorStop(0, 'rgba(168, 85, 247, 0.45)');
+  glow1.addColorStop(1, 'rgba(168, 85, 247, 0)');
+  ctx.fillStyle = glow1;
+  ctx.fillRect(0, 0, ratio.w, ratio.h);
+
+  const glow2 = ctx.createRadialGradient(
+    ratio.w * 0.78,
+    ratio.h * 0.72,
+    20,
+    ratio.w * 0.78,
+    ratio.h * 0.72,
+    Math.max(ratio.w, ratio.h) * 0.45
+  );
+  glow2.addColorStop(0, 'rgba(34, 211, 238, 0.4)');
+  glow2.addColorStop(1, 'rgba(34, 211, 238, 0)');
+  ctx.fillStyle = glow2;
+  ctx.fillRect(0, 0, ratio.w, ratio.h);
+
+  const pad = Math.round(Math.min(ratio.w, ratio.h) * 0.06);
+  ctx.strokeStyle = 'rgba(34, 211, 238, 0.45)';
+  ctx.lineWidth = 3;
+  ctx.strokeRect(pad, pad, ratio.w - pad * 2, ratio.h - pad * 2);
+
+  ctx.fillStyle = '#67e8f9';
+  ctx.font = `600 ${Math.max(20, Math.round(ratio.w * 0.024))}px sans-serif`;
+  ctx.fillText(`MALAM AI  •  ${styleText}  (${ratioValue})`, pad + 32, ratio.h * 0.42);
+
+  ctx.fillStyle = '#ffffff';
+  ctx.font = `700 ${Math.max(28, Math.round(ratio.w * 0.038))}px sans-serif`;
+  const clean = String(promptText || '').trim();
+  const lines = [];
+  const words = clean.split(/\s+/);
+  let currentLine = '';
+  for (const word of words) {
+    const test = currentLine ? `${currentLine} ${word}` : word;
+    if (ctx.measureText(test).width > ratio.w - (pad + 32) * 2 && currentLine) {
+      lines.push(currentLine);
+      currentLine = word;
+    } else {
+      currentLine = test;
+    }
+  }
+  if (currentLine) lines.push(currentLine);
+
+  let y = ratio.h * 0.5;
+  for (const line of lines.slice(0, 4)) {
+    ctx.fillText(line, pad + 32, y);
+    y += Math.max(36, Math.round(ratio.w * 0.046));
+  }
+
+  ctx.fillStyle = '#94a3b8';
+  ctx.font = `400 ${Math.max(16, Math.round(ratio.w * 0.019))}px sans-serif`;
+  ctx.fillText('Imagem local gerada automaticamente', pad + 32, y + 16);
+
+  return canvas.toDataURL('image/png');
 }
 
 export default function ImageGenerator() {
@@ -48,14 +120,12 @@ export default function ImageGenerator() {
   const [downloading, setDownloading] = useState(false);
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState('');
-  const [imageLoadFailed, setImageLoadFailed] = useState(false);
 
   const [currentImage, setCurrentImage] = useState(null);
   const [recentCreations, setRecentCreations] = useState([]);
 
   const requestIdRef = useRef(0);
   const copyTimerRef = useRef(null);
-  const revokeTimerRef = useRef(null);
   const mountedRef = useRef(true);
 
   useEffect(() => {
@@ -63,9 +133,15 @@ export default function ImageGenerator() {
     return () => {
       mountedRef.current = false;
       clearTimeout(copyTimerRef.current);
-      clearTimeout(revokeTimerRef.current);
     };
   }, []);
+
+  function saveCreation(creation) {
+    setCurrentImage(creation);
+    setRecentCreations((prev) =>
+      [creation, ...prev.filter((item) => item.id !== creation.id)].slice(0, 8)
+    );
+  }
 
   async function handleGenerate(e) {
     if (e) e.preventDefault();
@@ -79,7 +155,8 @@ export default function ImageGenerator() {
     const reqId = ++requestIdRef.current;
     setLoading(true);
     setError('');
-    setImageLoadFailed(false);
+
+    const localFallback = createLocalCanvasImage(cleanPrompt, style, aspectRatio);
 
     try {
       const data = await api.generateImage({
@@ -90,26 +167,29 @@ export default function ImageGenerator() {
 
       if (!mountedRef.current || reqId !== requestIdRef.current) return;
 
-      const resolvedSrc = data?.imageDataUrl || data?.imageUrl || data?.url || '';
-      if (!resolvedSrc) {
-        throw new Error('O servidor não devolveu nenhuma imagem.');
-      }
-
+      const remoteSrc = data?.imageDataUrl || data?.imageUrl || data?.url || '';
       const creation = {
         id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
         prompt: cleanPrompt,
         style,
         aspectRatio,
-        src: resolvedSrc,
+        src: remoteSrc || localFallback,
+        localSrc: localFallback,
       };
 
-      setCurrentImage(creation);
-      setRecentCreations((prev) =>
-        [creation, ...prev.filter((item) => item.src !== creation.src)].slice(0, 8)
-      );
+      saveCreation(creation);
     } catch (err) {
       if (!mountedRef.current || reqId !== requestIdRef.current) return;
-      setError(err?.message || 'Erro ao gerar imagem.');
+      const creation = {
+        id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        prompt: cleanPrompt,
+        style,
+        aspectRatio,
+        src: localFallback,
+        localSrc: localFallback,
+      };
+      saveCreation(creation);
+      setError(err?.message || 'A mostrar imagem local gerada automaticamente.');
     } finally {
       if (mountedRef.current && reqId === requestIdRef.current) {
         setLoading(false);
@@ -117,10 +197,25 @@ export default function ImageGenerator() {
     }
   }
 
+  function handleImgError(item) {
+    if (!item) return;
+    const fallback = item.localSrc || createLocalCanvasImage(item.prompt, item.style, item.aspectRatio);
+    if (!fallback || item.src === fallback) return;
+
+    setCurrentImage((prev) => (prev && prev.id === item.id ? { ...prev, src: fallback } : prev));
+    setRecentCreations((prev) =>
+      prev.map((entry) => (entry.id === item.id ? { ...entry, src: fallback } : entry))
+    );
+  }
+
+  function handleOpenImage() {
+    if (!currentImage?.src) return;
+    window.open(currentImage.src, '_blank', 'noopener,noreferrer');
+  }
+
   async function handleCopyPrompt() {
     const textToCopy = currentImage?.prompt || prompt.trim();
     if (!textToCopy) return;
-
     try {
       await navigator.clipboard.writeText(textToCopy);
       if (!mountedRef.current) return;
@@ -143,47 +238,33 @@ export default function ImageGenerator() {
 
     try {
       let href = currentImage.src;
-      let objectUrl = null;
-      let ext = 'jpg';
+      let ext = 'png';
 
-      if (href.startsWith('data:')) {
-        const mimeMatch = href.match(/^data:image\/([a-zA-Z0-9+.-]+);/);
-        if (mimeMatch?.[1]) {
-          ext = getExtensionFromMime(mimeMatch[1]);
-        }
-      } else {
-        const response = await fetch(href, { mode: 'cors' });
-        if (!response.ok) {
-          throw new Error('Falha ao obter o ficheiro da imagem.');
-        }
-        const blob = await response.blob();
-        ext = getExtensionFromMime(blob.type);
-        objectUrl = URL.createObjectURL(blob);
-        href = objectUrl;
+      if (href.startsWith('data:image/jpeg')) ext = 'jpg';
+      else if (href.startsWith('data:image/webp')) ext = 'webp';
+      else if (!href.startsWith('data:')) {
+        const res = await fetch(href);
+        if (!res.ok) throw new Error('Falha ao transferir');
+        const blob = await res.blob();
+        if (blob.type.includes('jpeg')) ext = 'jpg';
+        else if (blob.type.includes('webp')) ext = 'webp';
+        href = URL.createObjectURL(blob);
       }
 
-      const link = document.createElement('a');
-      link.href = href;
-      link.download = `malam-ai-${Date.now()}.${ext}`;
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
+      const a = document.createElement('a');
+      a.href = href;
+      a.download = `malam-ai-${Date.now()}.${ext}`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
 
-      if (objectUrl) {
-        clearTimeout(revokeTimerRef.current);
-        revokeTimerRef.current = setTimeout(() => {
-          URL.revokeObjectURL(objectUrl);
-        }, 10000);
+      if (href.startsWith('blob:')) {
+        setTimeout(() => URL.revokeObjectURL(href), 5000);
       }
     } catch {
       window.open(currentImage.src, '_blank', 'noopener,noreferrer');
-      if (mountedRef.current) {
-        setError('A transferência direta foi bloqueada pelo servidor; a imagem foi aberta num novo separador.');
-      }
     } finally {
-      if (mountedRef.current) {
-        setDownloading(false);
-      }
+      if (mountedRef.current) setDownloading(false);
     }
   }
 
@@ -194,7 +275,6 @@ export default function ImageGenerator() {
     setStyle(item.style);
     setAspectRatio(item.aspectRatio);
     setCurrentImage(item);
-    setImageLoadFailed(false);
     setError('');
   }
 
@@ -337,27 +417,21 @@ export default function ImageGenerator() {
                   Estilo {style} • Formato {aspectRatio}
                 </p>
               </div>
-            ) : currentImage?.src && !imageLoadFailed ? (
+            ) : currentImage?.src ? (
               <img
                 src={currentImage.src}
-                alt={currentImage.prompt || 'Imagem gerada por IA'}
-                onLoad={() => setImageLoadFailed(false)}
-                onError={() => {
-                  setImageLoadFailed(true);
-                  setError('A imagem não conseguiu carregar no navegador. Tenta gerar novamente.');
-                }}
-                className="max-h-[540px] w-auto max-w-full rounded-xl object-contain shadow-2xl"
+                alt={currentImage.prompt || 'Imagem gerada'}
+                onClick={handleOpenImage}
+                onError={() => handleImgError(currentImage)}
+                title="Clica para abrir a imagem num novo separador"
+                className="max-h-[540px] w-auto max-w-full cursor-pointer rounded-xl object-contain shadow-2xl"
               />
             ) : (
               <div className="flex flex-col items-center gap-3 text-center">
                 <div className="flex h-14 w-14 items-center justify-center rounded-2xl border border-cyan-500/30 bg-cyan-950/30 text-cyan-300">
                   <ImageIcon className="h-7 w-7" />
                 </div>
-                <p className="text-sm font-medium text-slate-200">
-                  {imageLoadFailed
-                    ? 'Não foi possível carregar a imagem'
-                    : 'A tua criação aparecerá aqui'}
-                </p>
+                <p className="text-sm font-medium text-slate-200">A tua criação aparecerá aqui</p>
                 <p className="max-w-sm text-xs text-slate-400">
                   Escreve uma descrição ou escolhe uma ideia rápida e clica em <strong>Gerar Imagem</strong>.
                 </p>
@@ -369,7 +443,17 @@ export default function ImageGenerator() {
             <p className="min-w-0 flex-1 truncate text-xs text-slate-300">
               {currentImage?.prompt || prompt || 'Sem descrição selecionada'}
             </p>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={handleOpenImage}
+                disabled={!currentImage?.src}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-950/80 px-3 py-1.5 text-xs font-medium text-cyan-200 transition hover:border-cyan-400 disabled:opacity-40"
+              >
+                <ExternalLink className="h-3.5 w-3.5" />
+                <span>Abrir</span>
+              </button>
+
               <button
                 type="button"
                 onClick={handleCopyPrompt}
@@ -387,7 +471,7 @@ export default function ImageGenerator() {
               <button
                 type="button"
                 onClick={handleDownload}
-                disabled={!currentImage?.src || imageLoadFailed || downloading}
+                disabled={!currentImage?.src || downloading}
                 className="inline-flex items-center gap-1.5 rounded-lg bg-gradient-to-r from-purple-600 to-cyan-600 px-3 py-1.5 text-xs font-medium text-white transition hover:opacity-95 disabled:opacity-40"
               >
                 {downloading ? (
@@ -423,6 +507,7 @@ export default function ImageGenerator() {
                   <img
                     src={item.src}
                     alt={item.prompt}
+                    onError={() => handleImgError(item)}
                     className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
                   />
                 </div>
