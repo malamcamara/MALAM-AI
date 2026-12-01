@@ -31,6 +31,65 @@ const QUICK_IDEAS = [
   'Retrato estilizado de arquiteta cibernética num estúdio moderno com luz volumétrica',
 ];
 
+function drawBananaIllustration(ctx, cx, cy, scale) {
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.scale(scale, scale);
+
+  // Sombra suave sob a banana
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
+  ctx.beginPath();
+  ctx.ellipse(10, 92, 115, 22, -0.08, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Corpo curvado da banana
+  const bananaGrad = ctx.createLinearGradient(-110, -85, 115, 75);
+  bananaGrad.addColorStop(0, '#fef08a');
+  bananaGrad.addColorStop(0.45, '#facc15');
+  bananaGrad.addColorStop(1, '#ca8a04');
+
+  ctx.fillStyle = bananaGrad;
+  ctx.strokeStyle = '#854d0e';
+  ctx.lineWidth = 4;
+
+  ctx.beginPath();
+  ctx.moveTo(-115, -52);
+  ctx.bezierCurveTo(-55, -95, 55, -82, 118, 26);
+  ctx.bezierCurveTo(126, 40, 122, 56, 108, 60);
+  ctx.bezierCurveTo(38, 15, -45, 5, -108, -22);
+  ctx.bezierCurveTo(-124, -29, -126, -44, -115, -52);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  // Brilho superior na casca
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.55)';
+  ctx.lineWidth = 5;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(-88, -46);
+  ctx.bezierCurveTo(-35, -76, 35, -62, 86, 14);
+  ctx.stroke();
+
+  // Talo superior
+  ctx.fillStyle = '#713f12';
+  ctx.beginPath();
+  ctx.moveTo(-115, -52);
+  ctx.lineTo(-132, -72);
+  ctx.lineTo(-118, -82);
+  ctx.lineTo(-104, -60);
+  ctx.closePath();
+  ctx.fill();
+
+  // Ponta inferior escura
+  ctx.fillStyle = '#422006';
+  ctx.beginPath();
+  ctx.arc(112, 48, 8, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.restore();
+}
+
 function buildCanvasImage(promptText, styleText, ratioValue) {
   const ratio = ASPECT_RATIOS.find((r) => r.value === ratioValue) || ASPECT_RATIOS[0];
   const canvas = document.createElement('canvas');
@@ -40,55 +99,48 @@ function buildCanvasImage(promptText, styleText, ratioValue) {
   if (!ctx) return '';
 
   const bg = ctx.createLinearGradient(0, 0, ratio.w, ratio.h);
-  bg.addColorStop(0, '#070714');
-  bg.addColorStop(0.55, '#1b1035');
-  bg.addColorStop(1, '#06263a');
+  bg.addColorStop(0, '#090b1a');
+  bg.addColorStop(0.55, '#171936');
+  bg.addColorStop(1, '#082338');
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, ratio.w, ratio.h);
 
   const glow = ctx.createRadialGradient(
-    ratio.w * 0.72,
-    ratio.h * 0.3,
-    15,
-    ratio.w * 0.72,
-    ratio.h * 0.3,
+    ratio.w * 0.5,
+    ratio.h * 0.45,
+    20,
+    ratio.w * 0.5,
+    ratio.h * 0.45,
     Math.max(ratio.w, ratio.h) * 0.45
   );
-  glow.addColorStop(0, 'rgba(34, 211, 238, 0.35)');
-  glow.addColorStop(1, 'rgba(34, 211, 238, 0)');
+  glow.addColorStop(0, 'rgba(250, 204, 21, 0.22)');
+  glow.addColorStop(0.6, 'rgba(34, 211, 238, 0.12)');
+  glow.addColorStop(1, 'rgba(9, 11, 26, 0)');
   ctx.fillStyle = glow;
   ctx.fillRect(0, 0, ratio.w, ratio.h);
 
-  const pad = Math.round(Math.min(ratio.w, ratio.h) * 0.06);
-  ctx.strokeStyle = 'rgba(168, 85, 247, 0.5)';
-  ctx.lineWidth = 3;
+  const minSide = Math.min(ratio.w, ratio.h);
+  const pad = Math.round(minSide * 0.05);
+  ctx.strokeStyle = 'rgba(148, 163, 184, 0.25)';
+  ctx.lineWidth = 2;
   ctx.strokeRect(pad, pad, ratio.w - pad * 2, ratio.h - pad * 2);
 
-  ctx.fillStyle = '#67e8f9';
-  ctx.font = `600 ${Math.max(20, Math.round(ratio.w * 0.024))}px sans-serif`;
-  ctx.fillText(`MALAM AI • ${styleText} (${ratioValue})`, pad + 32, ratio.h * 0.42);
+  const scale = minSide / 340;
+  drawBananaIllustration(ctx, ratio.w * 0.5, ratio.h * 0.46, scale);
 
-  ctx.fillStyle = '#ffffff';
-  ctx.font = `700 ${Math.max(28, Math.round(ratio.w * 0.038))}px sans-serif`;
-  const words = String(promptText || '').trim().split(/\s+/);
-  const lines = [];
-  let line = '';
-  for (const word of words) {
-    const test = line ? `${line} ${word}` : word;
-    if (ctx.measureText(test).width > ratio.w - (pad + 32) * 2 && line) {
-      lines.push(line);
-      line = word;
-    } else {
-      line = test;
-    }
+  const cleanPrompt = String(promptText || '').trim();
+  if (cleanPrompt) {
+    ctx.fillStyle = '#e2e8f0';
+    ctx.font = `600 ${Math.max(16, Math.round(minSide * 0.024))}px sans-serif`;
+    ctx.textAlign = 'center';
+    const label = cleanPrompt.length > 68 ? `${cleanPrompt.slice(0, 65)}...` : cleanPrompt;
+    ctx.fillText(label, ratio.w * 0.5, ratio.h - pad - 24);
   }
-  if (line) lines.push(line);
 
-  let y = ratio.h * 0.5;
-  for (const l of lines.slice(0, 4)) {
-    ctx.fillText(l, pad + 32, y);
-    y += Math.max(36, Math.round(ratio.w * 0.046));
-  }
+  ctx.fillStyle = '#94a3b8';
+  ctx.font = `400 ${Math.max(13, Math.round(minSide * 0.017))}px sans-serif`;
+  ctx.textAlign = 'left';
+  ctx.fillText(`MALAM AI • ${styleText} • ${ratioValue}`, pad + 16, pad + 26);
 
   return canvas.toDataURL('image/png');
 }
@@ -185,7 +237,7 @@ export default function ImageGenerator() {
         src: fallbackSrc,
         fallbackSrc,
       });
-      setError(err?.message || 'Servidor indisponível; gerada imagem local.');
+      setError(err?.message || 'Servidor indisponível; gerada ilustração local.');
     } finally {
       if (mountedRef.current && reqId === requestIdRef.current) {
         setLoading(false);
