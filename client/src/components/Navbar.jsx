@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { Menu, Sparkles, X } from 'lucide-react';
+import { FileSpreadsheet, Menu, Sparkles, X } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 
 const NAV_LINKS = [
@@ -9,6 +9,7 @@ const NAV_LINKS = [
   { label: 'Gerador de Imagens', to: '/image-generator' },
   { label: 'Criador de Sites', to: '/website-builder' },
   { label: 'Ferramentas de Texto', to: '/text-tools' },
+  { label: 'Documentos', to: '/documentos', icon: FileSpreadsheet },
 ];
 
 export default function Navbar() {
@@ -33,18 +34,20 @@ export default function Navbar() {
 
         <nav className="hidden items-center gap-1 md:flex">
           {NAV_LINKS.map((item) => {
-            const active = pathname === item.to;
+            const active = pathname === item.to || (item.to === '/documentos' && pathname === '/document-generator');
+            const Icon = item.icon;
             return (
               <Link
                 key={item.to}
                 to={item.to}
-                className={`rounded-xl px-3.5 py-2 text-xs font-semibold tracking-wide transition ${
+                className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold tracking-wide transition ${
                   active
                     ? 'border border-sky-400/40 bg-purple-600/20 text-sky-300 shadow-[0_0_14px_rgba(56,189,248,0.2)]'
                     : 'text-slate-300 hover:bg-white/5 hover:text-white'
                 }`}
               >
-                {item.label}
+                {Icon && <Icon className="h-3.5 w-3.5 text-sky-400" />}
+                <span>{item.label}</span>
               </Link>
             );
           })}
@@ -84,19 +87,21 @@ export default function Navbar() {
         <div className="border-t border-purple-500/20 bg-[#080814]/95 px-4 py-3 backdrop-blur-xl md:hidden">
           <div className="flex flex-col space-y-1">
             {NAV_LINKS.map((item) => {
-              const active = pathname === item.to;
+              const active = pathname === item.to || (item.to === '/documentos' && pathname === '/document-generator');
+              const Icon = item.icon;
               return (
                 <Link
                   key={item.to}
                   to={item.to}
                   onClick={() => setMobileOpen(false)}
-                  className={`rounded-xl px-3.5 py-2.5 text-sm font-semibold ${
+                  className={`flex items-center gap-2 rounded-xl px-3.5 py-2.5 text-sm font-semibold ${
                     active
                       ? 'bg-purple-600/25 text-sky-300 ring-1 ring-sky-400/30'
                       : 'text-slate-300 hover:bg-white/5'
                   }`}
                 >
-                  {item.label}
+                  {Icon && <Icon className="h-4 w-4 text-sky-400" />}
+                  <span>{item.label}</span>
                 </Link>
               );
             })}

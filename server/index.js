@@ -87,6 +87,15 @@ function detectImageMime(base64Str) {
   return 'image/png';
 }
 
+function parseJsonObject(rawText) {
+  if (!rawText) return null;
+  const cleaned = String(rawText).replace(/```json|```/gi, '').trim();
+  const start = cleaned.indexOf('{');
+  const end = cleaned.lastIndexOf('}');
+  if (start === -1 || end === -1) return null;
+  return JSON.parse(cleaned.slice(start, end + 1));
+}
+
 app.get('/api/health', (_req, res) => {
   res.json({
     ok: true,
@@ -188,7 +197,6 @@ app.post('/api/generate-image', imageLimiter, async (req, res) => {
 
     const finalPrompt = `${prompt.trim().slice(0, 1000)}, ${styleMap[style] || ''}, ${ratioHint}`;
 
-    // Envia apenas { prompt } para evitar erro 400 (5006) de propriedades não suportadas
     const cfRes = await fetch(
       `https://api.cloudflare.com/client/v4/accounts/${accountId}/ai/run/${CF_FLUX_MODEL}`,
       {
@@ -387,6 +395,88 @@ app.post('/api/contact', aiLimiter, (req, res) => {
   }
   console.log('[CONTACTO MALAM AI]', { name, email, preview: String(message).slice(0, 120) });
   res.json({ ok: true, message: 'Mensagem recebida com sucesso. Responderemos em breve.' });
+});
+
+// 6. GERADOR DE DOCUMENTOS (.DOCX / .PPTX)
+app.post('/api/tools/document', aiLimiter, async (req, res) => {
+  try {
+    const {
+      docType = 'docx',
+      topic = '',
+      tone = 'Profissional',
+      length = 5,
+      details = '',
+    } = req.body || {};
+
+    if (!String(topic).trim() || String(topic).trim().length < 2) {
+      return res.status(400).json({ error: 'Indica o tema ou título principal do documento.' });
+    }
+
+    const safeLength = Math.min(Math.max(Number(length) || 5, 2), 12);
+    const isPptx = docType === 'pptx';
+
+    const systemInstruction = isPptx
+      ? `És um especialista do MALAM AI em criar apresentações PowerPoint em português.
+Responde EXCLUSIVAMENTE com um objeto JSON válido (sem markdown, sem \`\`\`json) neste formato exato:
+{
+  "title": "Título principal da apresentação",
+  "subtitle": "Subtítulo curto e direto",
+  "slides": [
+    {
+      "title": "Título do slide",
+      "bullets": ["Ponto conciso 1", "Ponto conciso 2", "Ponto conciso 3"],
+      "speakerNotes": "Notas curtas para apoiar a apresentação"
+    }
+  ]
+}
+Gera exatamente ${safeLength} slides claros, objetivos e bem estruturados.`
+      : `És um especialista do MALAM AI em redigir documentos Word em português.
+Responde EXCLUSIVAMENTE com um objeto JSON válido (sem markdown, sem \`\`\`json) neste formato exato:
+{
+  "title": "Título principal do documento",
+  "subtitle": "Subtítulo ou resumo executivo curto",
+  "sections": [
+    {
+      "heading": "Título da secção",
+      "paragraphs": ["Parágrafo bem escrito e informativo."],
+      "bullets": ["Tópico chave 1", "Tópico chave 2"]
+    }
+  ]
+}
+Gera exatamente ${safeLength} secções bem organizadas.`;
+
+    const prompt = [
+      `Tema: ${String(topic).trim().slice(0, 1000)}`,
+      `Tom: ${String(tone || 'Profissional').slice(0, 100)}`,
+      `Detalhes adicionais: ${String(details || 'Nenhum').trim().slice(0, 1500)}`,
+    ].join('\n');
+
+    const ai = getGeminiClient();
+    const response = await ai.models.generateContent({
+      model: GEMINI_MODEL,
+      contents: prompt,
+      config: {
+        systemInstruction,
+        responseMimeType: 'application/json',
+      },
+    });
+
+    const raw = response.text?.trim();
+    if (!raw) {
+      return res.status(502).json({ error: 'A IA devolveu uma resposta vazia.' });
+    }
+
+    const parsed = parseJsonObject(raw);
+    if (!parsed || (!parsed.slides && !parsed.sections)) {
+      return res.status(502).json({
+        error: 'A IA devolveu uma estrutura inválida. Tenta novamente.',
+      });
+    }
+
+    res.json({ document: parsed });
+  } catch (err) {
+    handleAiError(res, err);
+  }
 });
 
 app.listen(PORT, () => {

@@ -4,6 +4,7 @@ import AuthModal from './components/AuthModal';
 import Footer from './components/Footer';
 import Navbar from './components/Navbar';
 import ChatAI from './pages/ChatAI';
+import DocumentGenerator from './pages/DocumentGenerator';
 import Home from './pages/Home';
 import ImageGenerator from './pages/ImageGenerator';
 import Profile from './pages/Profile';
@@ -13,7 +14,7 @@ import WebsiteBuilder from './pages/WebsiteBuilder';
 
 export default function App() {
   return (
-    <div className="flex min-h-screen flex-col bg-[#05050A] text-slate-100">
+    <div className="flex min-h-screen flex-col overflow-x-clip bg-[#05050A] text-slate-100">
       <Navbar />
       <main className="flex-1">
         <Routes>
@@ -27,6 +28,8 @@ export default function App() {
           <Route path="/escritor" element={<TextTools mode="writer" />} />
           <Route path="/tradutor" element={<TextTools mode="translator" />} />
           <Route path="/ideias" element={<TextTools mode="ideas" />} />
+          <Route path="/document-generator" element={<DocumentGenerator />} />
+          <Route path="/documentos" element={<DocumentGenerator />} />
           <Route path="/profile" element={<Profile />} />
           <Route path="/perfil" element={<Profile />} />
           <Route path="/published/:slug" element={<PublishedSite />} />
