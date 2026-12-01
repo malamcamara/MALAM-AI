@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { addDoc, collection, serverTimestamp } from 'firebase/firestore';
-import { Download, Image as ImageIcon, Loader2, Sparkles } from 'lucide-react';
+import { Download, ExternalLink, Image as ImageIcon, Loader2, Sparkles } from 'lucide-react';
 import { api } from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import { db } from '../firebase';
@@ -20,23 +20,20 @@ const RATIOS = [
   { id: '9:16', label: '9:16 Retrato', cls: 'aspect-[9/16] max-h-[520px]' },
 ];
 
-function buildImageDescription(rawPrompt, styleId, ratioId) {
-  const clean = String(rawPrompt || '').trim().replace(/\s+/g, ' ');
-  const styleLabel = STYLES.find((s) => s.id === styleId)?.label || styleId;
-  const ratioLabel = RATIOS.find((r) => r.id === ratioId)?.label || ratioId;
-  return `${clean}. Estilo: ${styleLabel}. Formato: ${ratioLabel}.`;
-}
-
 async function compressDataUrl(dataUrl, maxBytes = 550000) {
-  if (dataUrl.length <= maxBytes) return dataUrl;
+  if (!dataUrl.startsWith('data:') || dataUrl.length <= maxBytes) return dataUrl;
   return new Promise((resolve) => {
     const img = new Image();
     img.onload = () => {
       const canvas = document.createElement('canvas');
       const scale = Math.min(1, 768 / Math.max(img.width, img.height));
-      canvas.width = img.width * scale;
-      canvas.height = img.height * scale;
+      canvas.width = Math.max(1, Math.round(img.width * scale));
+      canvas.height = Math.max(1, Math.round(img.height * scale));
       const ctx = canvas.getContext('2d');
+      if (!ctx) {
+        resolve(dataUrl);
+        return;
+      }
       ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
       resolve(canvas.toDataURL('image/jpeg', 0.78));
     };
@@ -48,7 +45,7 @@ async function compressDataUrl(dataUrl, maxBytes = 550000) {
 export default function ImageGenerator() {
   const { user } = useAuth();
   const [prompt, setPrompt] = useState('');
-  const [style, setStyle] = useState('cyberpunk');
+  const [style, setStyle] = useState('realista');
   const [aspectRatio, setAspectRatio] = useState('1:1');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -63,14 +60,13 @@ export default function ImageGenerator() {
     setError('');
     setResult(null);
 
-    const formattedPrompt = buildImageDescription(cleanPrompt, style, aspectRatio);
-
     try {
       const data = await api.generateImage({
-        prompt: formattedPrompt,
+        prompt: cleanPrompt,
         style,
         aspectRatio,
       });
+
       setResult(data);
 
       if (user && db && data.imageDataUrl) {
@@ -84,10 +80,15 @@ export default function ImageGenerator() {
         });
       }
     } catch (err) {
-      setError(err.message);
+      setError(err?.message || 'Não foi possível gerar a imagem.');
     } finally {
       setLoading(false);
     }
+  }
+
+  function handleOpen() {
+    if (!result?.imageDataUrl) return;
+    window.open(result.imageDataUrl, '_blank', 'noopener,noreferrer');
   }
 
   function handleDownload() {
@@ -95,7 +96,9 @@ export default function ImageGenerator() {
     const link = document.createElement('a');
     link.href = result.imageDataUrl;
     link.download = `malam-ai-${Date.now()}.jpg`;
+    document.body.appendChild(link);
     link.click();
+    link.remove();
   }
 
   const ratioClass = RATIOS.find((r) => r.id === aspectRatio)?.cls || 'aspect-square';
@@ -108,7 +111,7 @@ export default function ImageGenerator() {
           <span>Gerador de Imagens MALAM AI</span>
         </h1>
         <p className="mt-2 text-sm text-slate-400">
-          Descreve a imagem pretendida. Ligado a serviço real (Cloudflare Workers AI gratuito quando configurado).
+          Descreve a imagem pretendida, escolhe o estilo e o formato.
         </p>
       </div>
 
@@ -123,7 +126,7 @@ export default function ImageGenerator() {
               required
               value={prompt}
               onChange={(e) => setPrompt(e.target.value)}
-              placeholder="Ex: Um astronauta a caminhar numa cidade futurista iluminada por néon roxo e azul..."
+              placeholder="Ex: Uma banana fresca sobre uma mesa de madeira com iluminação natural..."
               className="w-full rounded-xl border border-slate-700 bg-slate-900/80 p-3.5 text-sm text-white outline-none focus:border-cyan-400"
             />
           </div>
@@ -187,7 +190,7 @@ export default function ImageGenerator() {
           {loading ? (
             <div className="flex flex-col items-center gap-3 py-20 text-slate-300">
               <Loader2 className="h-10 w-10 animate-spin text-purple-400" />
-              <p className="text-sm">A criar a tua imagem com IA real...</p>
+              <p className="text-sm">A criar a imagem...</p>
             </div>
           ) : result?.imageDataUrl ? (
             <div className="w-full space-y-4">
@@ -195,19 +198,33 @@ export default function ImageGenerator() {
                 <img
                   src={result.imageDataUrl}
                   alt={prompt}
+                  onError={() => {
+                    setResult(null);
+                    setError('A imagem recebida não pôde ser carregada no navegador.');
+                  }}
                   className="h-full w-full object-cover"
                 />
               </div>
-              <div className="flex items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-[11px] text-slate-400">{result.provider}</span>
-                <button
-                  type="button"
-                  onClick={handleDownload}
-                  className="inline-flex items-center gap-2 rounded-xl bg-slate-800 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-700"
-                >
-                  <Download className="h-4 w-4 text-cyan-400" />
-                  <span>Guardar Imagem</span>
-                </button>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={handleOpen}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white hover:border-cyan-400"
+                  >
+                    <ExternalLink className="h-3.5 w-3.5 text-cyan-400" />
+                    <span>Abrir</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleDownload}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-slate-800 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-700"
+                  >
+                    <Download className="h-4 w-4 text-cyan-400" />
+                    <span>Guardar Imagem</span>
+                  </button>
+                </div>
               </div>
             </div>
           ) : (
