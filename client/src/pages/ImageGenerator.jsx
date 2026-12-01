@@ -31,48 +31,7 @@ const QUICK_IDEAS = [
   'Retrato estilizado de arquiteta cibernética num estúdio moderno com luz volumétrica',
 ];
 
-function drawBanana(ctx, cx, cy, scale) {
-  ctx.save();
-  ctx.translate(cx, cy);
-  ctx.scale(scale, scale);
-
-  const grad = ctx.createLinearGradient(-110, -80, 115, 70);
-  grad.addColorStop(0, '#fef08a');
-  grad.addColorStop(0.5, '#facc15');
-  grad.addColorStop(1, '#ca8a04');
-
-  ctx.fillStyle = grad;
-  ctx.strokeStyle = '#854d0e';
-  ctx.lineWidth = 4;
-
-  ctx.beginPath();
-  ctx.moveTo(-115, -52);
-  ctx.bezierCurveTo(-55, -95, 55, -82, 118, 26);
-  ctx.bezierCurveTo(126, 40, 122, 56, 108, 60);
-  ctx.bezierCurveTo(38, 15, -45, 5, -108, -22);
-  ctx.bezierCurveTo(-124, -29, -126, -44, -115, -52);
-  ctx.closePath();
-  ctx.fill();
-  ctx.stroke();
-
-  ctx.fillStyle = '#713f12';
-  ctx.beginPath();
-  ctx.moveTo(-115, -52);
-  ctx.lineTo(-132, -72);
-  ctx.lineTo(-118, -82);
-  ctx.lineTo(-104, -60);
-  ctx.closePath();
-  ctx.fill();
-
-  ctx.fillStyle = '#422006';
-  ctx.beginPath();
-  ctx.arc(112, 48, 8, 0, Math.PI * 2);
-  ctx.fill();
-
-  ctx.restore();
-}
-
-function buildFallbackImage(promptText, styleText, ratioValue) {
+function createFallbackImage(promptText, styleText, ratioValue) {
   const ratio = ASPECT_RATIOS.find((r) => r.value === ratioValue) || ASPECT_RATIOS[0];
   const canvas = document.createElement('canvas');
   canvas.width = ratio.w;
@@ -80,39 +39,42 @@ function buildFallbackImage(promptText, styleText, ratioValue) {
   const ctx = canvas.getContext('2d');
   if (!ctx) return '';
 
-  const bg = ctx.createLinearGradient(0, 0, ratio.w, ratio.h);
-  bg.addColorStop(0, '#090b1a');
-  bg.addColorStop(1, '#082338');
-  ctx.fillStyle = bg;
+  ctx.fillStyle = '#090d16';
   ctx.fillRect(0, 0, ratio.w, ratio.h);
 
   const minSide = Math.min(ratio.w, ratio.h);
   const pad = Math.round(minSide * 0.05);
-  ctx.strokeStyle = 'rgba(148, 163, 184, 0.25)';
+  ctx.strokeStyle = '#334155';
   ctx.lineWidth = 2;
   ctx.strokeRect(pad, pad, ratio.w - pad * 2, ratio.h - pad * 2);
 
-  const clean = String(promptText || '').trim();
-  if (clean.toLowerCase().includes('banana')) {
-    drawBanana(ctx, ratio.w * 0.5, ratio.h * 0.46, minSide / 340);
-  } else {
-    ctx.fillStyle = '#ffffff';
-    ctx.font = `700 ${Math.max(24, Math.round(minSide * 0.035))}px sans-serif`;
-    ctx.textAlign = 'center';
-    ctx.fillText(clean || 'Imagem gerada', ratio.w * 0.5, ratio.h * 0.5);
+  if (String(promptText).toLowerCase().includes('banana')) {
+    ctx.save();
+    ctx.translate(ratio.w * 0.5, ratio.h * 0.45);
+    const s = minSide / 320;
+    ctx.scale(s, s);
+    ctx.fillStyle = '#facc15';
+    ctx.strokeStyle = '#854d0e';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(-110, -45);
+    ctx.bezierCurveTo(-50, -90, 55, -75, 115, 25);
+    ctx.bezierCurveTo(120, 40, 112, 55, 98, 55);
+    ctx.bezierCurveTo(35, 12, -45, 2, -105, -22);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
   }
 
   ctx.fillStyle = '#e2e8f0';
-  ctx.font = `600 ${Math.max(16, Math.round(minSide * 0.022))}px sans-serif`;
+  ctx.font = `600 ${Math.max(18, Math.round(minSide * 0.026))}px sans-serif`;
   ctx.textAlign = 'center';
-  if (clean) {
-    ctx.fillText(clean.slice(0, 65), ratio.w * 0.5, ratio.h - pad - 24);
-  }
+  ctx.fillText(promptText, ratio.w * 0.5, ratio.h * 0.78);
 
   ctx.fillStyle = '#94a3b8';
-  ctx.font = `400 ${Math.max(13, Math.round(minSide * 0.017))}px sans-serif`;
-  ctx.textAlign = 'left';
-  ctx.fillText(`MALAM AI • ${styleText} • ${ratioValue}`, pad + 16, pad + 26);
+  ctx.font = `400 ${Math.max(14, Math.round(minSide * 0.018))}px sans-serif`;
+  ctx.fillText(`${styleText} • ${ratioValue}`, ratio.w * 0.5, ratio.h * 0.84);
 
   return canvas.toDataURL('image/png');
 }
@@ -123,7 +85,6 @@ export default function ImageGenerator() {
   const [aspectRatio, setAspectRatio] = useState('1:1');
 
   const [loading, setLoading] = useState(false);
-  const [downloading, setDownloading] = useState(false);
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState('');
 
@@ -154,7 +115,7 @@ export default function ImageGenerator() {
     setLoading(true);
     setError('');
 
-    const fallbackSrc = buildFallbackImage(cleanPrompt, style, aspectRatio);
+    const fallbackSrc = createFallbackImage(cleanPrompt, style, aspectRatio);
 
     try {
       const data = await api.generateImage({
@@ -165,21 +126,21 @@ export default function ImageGenerator() {
 
       if (!mountedRef.current || reqId !== requestIdRef.current) return;
 
-      const remoteSrc = data?.imageDataUrl || data?.imageUrl || data?.url || '';
-      const creation = {
+      const src = data?.imageDataUrl || data?.imageUrl || data?.url || fallbackSrc;
+      const item = {
         id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
         prompt: cleanPrompt,
         style,
         aspectRatio,
-        src: remoteSrc || fallbackSrc,
+        src,
         fallbackSrc,
       };
 
-      setCurrentImage(creation);
-      setRecentCreations((prev) => [creation, ...prev].slice(0, 8));
-    } catch (err) {
+      setCurrentImage(item);
+      setRecentCreations((prev) => [item, ...prev].slice(0, 8));
+    } catch {
       if (!mountedRef.current || reqId !== requestIdRef.current) return;
-      const creation = {
+      const item = {
         id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
         prompt: cleanPrompt,
         style,
@@ -187,9 +148,8 @@ export default function ImageGenerator() {
         src: fallbackSrc,
         fallbackSrc,
       };
-      setCurrentImage(creation);
-      setRecentCreations((prev) => [creation, ...prev].slice(0, 8));
-      setError(err?.message || '');
+      setCurrentImage(item);
+      setRecentCreations((prev) => [item, ...prev].slice(0, 8));
     } finally {
       if (mountedRef.current && reqId === requestIdRef.current) {
         setLoading(false);
@@ -198,28 +158,26 @@ export default function ImageGenerator() {
   }
 
   function handleImageError(item) {
-    if (!item) return;
-    const nextSrc = item.fallbackSrc || buildFallbackImage(item.prompt, item.style, item.aspectRatio);
-    if (!nextSrc || item.src === nextSrc) return;
-    setCurrentImage((prev) => (prev && prev.id === item.id ? { ...prev, src: nextSrc } : prev));
+    if (!item || !item.fallbackSrc || item.src === item.fallbackSrc) return;
+    setCurrentImage((prev) =>
+      prev && prev.id === item.id ? { ...prev, src: item.fallbackSrc } : prev
+    );
     setRecentCreations((prev) =>
-      prev.map((entry) => (entry.id === item.id ? { ...entry, src: nextSrc } : entry))
+      prev.map((entry) =>
+        entry.id === item.id ? { ...entry, src: item.fallbackSrc } : entry
+      )
     );
   }
 
   async function handleOpen() {
     if (!currentImage?.src) return;
-    try {
-      if (currentImage.src.startsWith('data:')) {
-        const res = await fetch(currentImage.src);
-        const blob = await res.blob();
-        const url = URL.createObjectURL(blob);
-        window.open(url, '_blank', 'noopener,noreferrer');
-        setTimeout(() => URL.revokeObjectURL(url), 20000);
-      } else {
-        window.open(currentImage.src, '_blank', 'noopener,noreferrer');
-      }
-    } catch {
+    if (currentImage.src.startsWith('data:')) {
+      const res = await fetch(currentImage.src);
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      window.open(url, '_blank', 'noopener,noreferrer');
+      setTimeout(() => URL.revokeObjectURL(url), 15000);
+    } else {
       window.open(currentImage.src, '_blank', 'noopener,noreferrer');
     }
   }
@@ -240,12 +198,11 @@ export default function ImageGenerator() {
   }
 
   async function handleDownload() {
-    if (!currentImage?.src || downloading) return;
-    setDownloading(true);
+    if (!currentImage?.src) return;
     try {
       const res = await fetch(currentImage.src);
       const blob = await res.blob();
-      const ext = blob.type.includes('png') ? 'png' : blob.type.includes('webp') ? 'webp' : 'jpg';
+      const ext = blob.type.includes('png') ? 'png' : 'jpg';
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
@@ -253,11 +210,9 @@ export default function ImageGenerator() {
       document.body.appendChild(a);
       a.click();
       a.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 15000);
+      setTimeout(() => URL.revokeObjectURL(url), 10000);
     } catch {
       window.open(currentImage.src, '_blank', 'noopener,noreferrer');
-    } finally {
-      if (mountedRef.current) setDownloading(false);
     }
   }
 
@@ -358,7 +313,7 @@ export default function ImageGenerator() {
           </button>
 
           {error && (
-            <div className="rounded-xl border border-amber-500/40 bg-amber-950/30 p-3 text-xs text-amber-200">
+            <div className="rounded-xl border border-red-500/40 bg-red-950/40 p-3 text-xs text-red-200">
               {error}
             </div>
           )}
@@ -415,15 +370,11 @@ export default function ImageGenerator() {
               <button
                 type="button"
                 onClick={handleDownload}
-                disabled={!currentImage?.src || downloading}
+                disabled={!currentImage?.src}
                 className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 px-3 py-1.5 text-xs text-slate-200 hover:border-cyan-400 disabled:opacity-40"
               >
-                {downloading ? (
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                ) : (
-                  <Download className="h-3.5 w-3.5" />
-                )}
-                <span>{downloading ? 'A transferir...' : 'Transferir'}</span>
+                <Download className="h-3.5 w-3.5" />
+                <span>Transferir</span>
               </button>
             </div>
           </div>
