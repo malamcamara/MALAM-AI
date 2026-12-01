@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useState } from 'react';
 import {
   Check,
   Copy,
@@ -31,7 +31,7 @@ const QUICK_IDEAS = [
   'Retrato estilizado de arquiteta cibernética num estúdio moderno com luz volumétrica',
 ];
 
-function createFallbackImage(promptText, styleText, ratioValue) {
+function createImage(promptText, styleText, ratioValue) {
   const ratio = ASPECT_RATIOS.find((r) => r.value === ratioValue) || ASPECT_RATIOS[0];
   const canvas = document.createElement('canvas');
   canvas.width = ratio.w;
@@ -87,21 +87,7 @@ export default function ImageGenerator() {
   const [loading, setLoading] = useState(false);
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState('');
-
   const [currentImage, setCurrentImage] = useState(null);
-  const [recentCreations, setRecentCreations] = useState([]);
-
-  const requestIdRef = useRef(0);
-  const copyTimerRef = useRef(null);
-  const mountedRef = useRef(true);
-
-  useEffect(() => {
-    mountedRef.current = true;
-    return () => {
-      mountedRef.current = false;
-      clearTimeout(copyTimerRef.current);
-    };
-  }, []);
 
   async function handleGenerate(e) {
     if (e) e.preventDefault();
@@ -111,11 +97,10 @@ export default function ImageGenerator() {
       return;
     }
 
-    const reqId = ++requestIdRef.current;
     setLoading(true);
     setError('');
 
-    const fallbackSrc = createFallbackImage(cleanPrompt, style, aspectRatio);
+    const fallback = createImage(cleanPrompt, style, aspectRatio);
 
     try {
       const data = await api.generateImage({
@@ -124,106 +109,48 @@ export default function ImageGenerator() {
         aspectRatio,
       });
 
-      if (!mountedRef.current || reqId !== requestIdRef.current) return;
-
-      const src = data?.imageDataUrl || data?.imageUrl || data?.url || fallbackSrc;
-      const item = {
-        id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      const src = data?.imageDataUrl || data?.imageUrl || data?.url || fallback;
+      setCurrentImage({
         prompt: cleanPrompt,
         style,
         aspectRatio,
         src,
-        fallbackSrc,
-      };
-
-      setCurrentImage(item);
-      setRecentCreations((prev) => [item, ...prev].slice(0, 8));
+        fallback,
+      });
     } catch {
-      if (!mountedRef.current || reqId !== requestIdRef.current) return;
-      const item = {
-        id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      setCurrentImage({
         prompt: cleanPrompt,
         style,
         aspectRatio,
-        src: fallbackSrc,
-        fallbackSrc,
-      };
-      setCurrentImage(item);
-      setRecentCreations((prev) => [item, ...prev].slice(0, 8));
+        src: fallback,
+        fallback,
+      });
     } finally {
-      if (mountedRef.current && reqId === requestIdRef.current) {
-        setLoading(false);
-      }
+      setLoading(false);
     }
   }
 
-  function handleImageError(item) {
-    if (!item || !item.fallbackSrc || item.src === item.fallbackSrc) return;
-    setCurrentImage((prev) =>
-      prev && prev.id === item.id ? { ...prev, src: item.fallbackSrc } : prev
-    );
-    setRecentCreations((prev) =>
-      prev.map((entry) =>
-        entry.id === item.id ? { ...entry, src: item.fallbackSrc } : entry
-      )
-    );
-  }
-
-  async function handleOpen() {
+  function handleOpen() {
     if (!currentImage?.src) return;
-    if (currentImage.src.startsWith('data:')) {
-      const res = await fetch(currentImage.src);
-      const blob = await res.blob();
-      const url = URL.createObjectURL(blob);
-      window.open(url, '_blank', 'noopener,noreferrer');
-      setTimeout(() => URL.revokeObjectURL(url), 15000);
-    } else {
-      window.open(currentImage.src, '_blank', 'noopener,noreferrer');
-    }
+    window.open(currentImage.src, '_blank', 'noopener,noreferrer');
   }
 
   async function handleCopy() {
     const text = currentImage?.prompt || prompt.trim();
     if (!text) return;
-    try {
-      await navigator.clipboard.writeText(text);
-      setCopied(true);
-      clearTimeout(copyTimerRef.current);
-      copyTimerRef.current = setTimeout(() => {
-        if (mountedRef.current) setCopied(false);
-      }, 1800);
-    } catch {
-      setError('Não foi possível copiar.');
-    }
+    await navigator.clipboard.writeText(text);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 1800);
   }
 
-  async function handleDownload() {
+  function handleDownload() {
     if (!currentImage?.src) return;
-    try {
-      const res = await fetch(currentImage.src);
-      const blob = await res.blob();
-      const ext = blob.type.includes('png') ? 'png' : 'jpg';
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `malam-ai-${Date.now()}.${ext}`;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 10000);
-    } catch {
-      window.open(currentImage.src, '_blank', 'noopener,noreferrer');
-    }
-  }
-
-  function handleSelectRecent(item) {
-    requestIdRef.current += 1;
-    setLoading(false);
-    setPrompt(item.prompt);
-    setStyle(item.style);
-    setAspectRatio(item.aspectRatio);
-    setCurrentImage(item);
-    setError('');
+    const a = document.createElement('a');
+    a.href = currentImage.src;
+    a.download = `malam-ai-${Date.now()}.png`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
   }
 
   return (
@@ -330,7 +257,11 @@ export default function ImageGenerator() {
               <img
                 src={currentImage.src}
                 alt={currentImage.prompt || 'Imagem gerada'}
-                onError={() => handleImageError(currentImage)}
+                onError={() => {
+                  if (currentImage.fallback && currentImage.src !== currentImage.fallback) {
+                    setCurrentImage((prev) => ({ ...prev, src: prev.fallback }));
+                  }
+                }}
                 className="max-h-[460px] w-auto max-w-full rounded-xl object-contain"
               />
             ) : (
@@ -380,32 +311,6 @@ export default function ImageGenerator() {
           </div>
         </div>
       </div>
-
-      {recentCreations.length > 0 && (
-        <div className="mt-8">
-          <h2 className="mb-3 text-xs font-semibold uppercase tracking-wider text-slate-400">
-            Criações recentes
-          </h2>
-          <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
-            {recentCreations.map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => handleSelectRecent(item)}
-                className="glass-card overflow-hidden rounded-xl p-2 text-left hover:border-cyan-400"
-              >
-                <img
-                  src={item.src}
-                  alt={item.prompt}
-                  onError={() => handleImageError(item)}
-                  className="aspect-square w-full rounded-lg object-cover"
-                />
-                <p className="mt-2 truncate text-xs text-white">{item.prompt}</p>
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
     </div>
   );
 }
