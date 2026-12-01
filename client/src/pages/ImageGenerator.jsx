@@ -20,6 +20,13 @@ const RATIOS = [
   { id: '9:16', label: '9:16 Retrato', cls: 'aspect-[9/16] max-h-[520px]' },
 ];
 
+function buildImageDescription(rawPrompt, styleId, ratioId) {
+  const clean = String(rawPrompt || '').trim().replace(/\s+/g, ' ');
+  const styleLabel = STYLES.find((s) => s.id === styleId)?.label || styleId;
+  const ratioLabel = RATIOS.find((r) => r.id === ratioId)?.label || ratioId;
+  return `${clean}. Estilo: ${styleLabel}. Formato: ${ratioLabel}.`;
+}
+
 async function compressDataUrl(dataUrl, maxBytes = 550000) {
   if (dataUrl.length <= maxBytes) return dataUrl;
   return new Promise((resolve) => {
@@ -49,20 +56,27 @@ export default function ImageGenerator() {
 
   async function handleGenerate(e) {
     e.preventDefault();
-    if (!prompt.trim() || loading) return;
+    const cleanPrompt = prompt.trim();
+    if (!cleanPrompt || loading) return;
 
     setLoading(true);
     setError('');
     setResult(null);
 
+    const formattedPrompt = buildImageDescription(cleanPrompt, style, aspectRatio);
+
     try {
-      const data = await api.generateImage({ prompt, style, aspectRatio });
+      const data = await api.generateImage({
+        prompt: formattedPrompt,
+        style,
+        aspectRatio,
+      });
       setResult(data);
 
       if (user && db && data.imageDataUrl) {
         const storedImage = await compressDataUrl(data.imageDataUrl);
         await addDoc(collection(db, 'users', user.uid, 'images'), {
-          prompt: prompt.trim(),
+          prompt: cleanPrompt,
           style,
           aspectRatio,
           imageDataUrl: storedImage,
