@@ -32,6 +32,16 @@ const PROMPT_SUGGESTIONS = [
   'Retrato estilizado de arquiteta cibernética num estúdio moderno com luz volumétrica',
 ];
 
+function isValidImageSource(value) {
+  if (typeof value !== 'string') return false;
+  const trimmed = value.trim();
+  if (!trimmed) return false;
+  return (
+    /^data:image\/(png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=]+$/i.test(trimmed) ||
+    /^https?:\/\//i.test(trimmed)
+  );
+}
+
 export default function ImageGenerator() {
   const [prompt, setPrompt] = useState('');
   const [style, setStyle] = useState('cyberpunk');
@@ -41,6 +51,15 @@ export default function ImageGenerator() {
   const [currentImage, setCurrentImage] = useState(null);
   const [gallery, setGallery] = useState([]);
   const [copiedPrompt, setCopiedPrompt] = useState(false);
+
+  function handleBrokenImage(failedId) {
+    setGallery((prev) => prev.filter((item) => item.id !== failedId));
+    setCurrentImage((prev) => {
+      if (!prev || prev.id !== failedId) return prev;
+      return null;
+    });
+    setErrorMsg('A imagem devolvida não pôde ser carregada ou está vazia.');
+  }
 
   async function handleGenerate(e) {
     e?.preventDefault();
@@ -57,9 +76,11 @@ export default function ImageGenerator() {
         aspectRatio,
       });
 
-      const imageUrl = data.imageDataUrl || data.imageUrl || data.url;
-      if (!imageUrl) {
-        throw new Error('A API não devolveu nenhuma imagem.');
+      const imageUrl = (data?.imageDataUrl || data?.imageUrl || data?.url || '').trim();
+      if (!isValidImageSource(imageUrl)) {
+        throw new Error(
+          data?.error || data?.message || 'A API não devolveu nenhuma imagem válida.'
+        );
       }
 
       const item = {
@@ -73,13 +94,14 @@ export default function ImageGenerator() {
       setCurrentImage(item);
       setGallery((prev) => [item, ...prev].slice(0, 8));
     } catch (err) {
-      setErrorMsg(err.message || 'Erro ao gerar imagem.');
+      setErrorMsg(err?.message || 'Erro ao gerar imagem.');
     } finally {
       setLoading(false);
     }
   }
 
   function handleDownload(url, filename = 'malam-ai-imagem.jpg') {
+    if (!isValidImageSource(url)) return;
     const link = document.createElement('a');
     link.href = url;
     link.download = filename;
@@ -252,6 +274,7 @@ export default function ImageGenerator() {
                   <img
                     src={currentImage.url}
                     alt={currentImage.prompt}
+                    onError={() => handleBrokenImage(currentImage.id)}
                     className="h-full w-full object-cover shadow-[0_0_30px_rgba(124,58,237,0.25)]"
                   />
                 </div>
@@ -328,6 +351,7 @@ export default function ImageGenerator() {
                       <img
                         src={item.url}
                         alt={item.prompt}
+                        onError={() => handleBrokenImage(item.id)}
                         className="h-full w-full object-cover"
                       />
                     </button>
