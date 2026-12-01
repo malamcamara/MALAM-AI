@@ -37,16 +37,24 @@ function normalizeImageSource(value) {
   let candidate = value.trim();
   if (!candidate) return '';
 
+  // Rejeita templates não interpolados como ${seed}
+  if (candidate.includes('${') || candidate.includes('}')) {
+    return '';
+  }
+
   // Extrai URL de formato Markdown [texto](https://...)
   const mdMatch = candidate.match(/\]\((https?:\/\/[^)\s"']+)\)/i);
   if (mdMatch?.[1]) {
     candidate = mdMatch[1].trim();
   } else {
-    // Fallback para extrair o primeiro URL http(s) presente na string
     const urlMatch = candidate.match(/https?:\/\/[^\s)\]"']+/i);
     if (urlMatch?.[0]) {
       candidate = urlMatch[0].trim();
     }
+  }
+
+  if (candidate.includes('${') || candidate.includes('}')) {
+    return '';
   }
 
   if (/^data:image\/(png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=\s]+$/i.test(candidate)) {
