@@ -32,14 +32,22 @@ const PROMPT_SUGGESTIONS = [
   'Retrato estilizado de arquiteta cibernética num estúdio moderno com luz volumétrica',
 ];
 
-function isValidImageSource(value) {
-  if (typeof value !== 'string') return false;
-  const trimmed = value.trim();
-  if (!trimmed) return false;
-  return (
-    /^data:image\/(png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=]+$/i.test(trimmed) ||
-    /^https?:\/\//i.test(trimmed)
-  );
+function normalizeImageSource(value) {
+  if (typeof value !== 'string') return '';
+  let candidate = value.trim();
+  if (!candidate) return '';
+
+  // Se vier formatado como Markdown [label](https://...)
+  const mdMatch = candidate.match(/^\[[^\]]*]\((https?:\/\/[^\s)]+)\)$/i);
+  if (mdMatch?.[1]) {
+    candidate = mdMatch[1].trim();
+  }
+
+  const isValid =
+    /^data:image\/(png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=]+$/i.test(candidate) ||
+    /^https?:\/\/\S+$/i.test(candidate);
+
+  return isValid ? candidate : '';
 }
 
 export default function ImageGenerator() {
@@ -76,8 +84,10 @@ export default function ImageGenerator() {
         aspectRatio,
       });
 
-      const imageUrl = (data?.imageDataUrl || data?.imageUrl || data?.url || '').trim();
-      if (!isValidImageSource(imageUrl)) {
+      const rawSource = data?.imageDataUrl || data?.imageUrl || data?.url || '';
+      const imageUrl = normalizeImageSource(rawSource);
+
+      if (!imageUrl) {
         throw new Error(
           data?.error || data?.message || 'A API não devolveu nenhuma imagem válida.'
         );
@@ -101,9 +111,10 @@ export default function ImageGenerator() {
   }
 
   function handleDownload(url, filename = 'malam-ai-imagem.jpg') {
-    if (!isValidImageSource(url)) return;
+    const validUrl = normalizeImageSource(url);
+    if (!validUrl) return;
     const link = document.createElement('a');
-    link.href = url;
+    link.href = validUrl;
     link.download = filename;
     document.body.appendChild(link);
     link.click();
