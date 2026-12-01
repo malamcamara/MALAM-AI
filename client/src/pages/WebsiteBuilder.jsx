@@ -2,12 +2,17 @@ import React, { useMemo, useState } from 'react';
 import JSZip from 'jszip';
 import { addDoc, collection, serverTimestamp } from 'firebase/firestore';
 import {
+  Check,
   Code2,
+  Copy,
   Download,
   ExternalLink,
   Globe,
+  Layers,
   Loader2,
+  Palette,
   Save,
+  Shield,
   Sparkles,
   Wand2,
 } from 'lucide-react';
@@ -46,11 +51,12 @@ export default function WebsiteBuilder() {
   const [primaryColor, setPrimaryColor] = useState('#7c3aed');
   const [accentColor, setAccentColor] = useState('#06b6d4');
   const [project, setProject] = useState(null);
-  const [tab, setTab] = useState('preview');
+  const [tab, setTab] = useState('preview'); // 'preview' | 'react' | 'html'
   const [loading, setLoading] = useState(false);
   const [status, setStatus] = useState('');
   const [error, setError] = useState('');
   const [publishedUrl, setPublishedUrl] = useState('');
+  const [copiedCode, setCopiedCode] = useState(false);
 
   const srcDoc = useMemo(() => buildSandboxedSrcDoc(project), [project]);
 
@@ -182,25 +188,44 @@ export default function WebsiteBuilder() {
     }
   }
 
+  async function handleCopyActiveCode() {
+    if (!project) return;
+    const content = tab === 'react' ? project.reactApp : srcDoc;
+    await navigator.clipboard.writeText(content);
+    setCopiedCode(true);
+    setTimeout(() => setCopiedCode(false), 1800);
+  }
+
   return (
-    <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6">
-      <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="flex items-center gap-2.5 text-2xl font-bold text-white sm:text-3xl">
+    <div className="relative mx-auto max-w-7xl px-4 py-8 sm:px-6">
+      {/* Glow ambiental */}
+      <div className="pointer-events-none absolute -top-16 left-1/4 h-72 w-72 rounded-full bg-purple-600/15 blur-[120px]" />
+      <div className="pointer-events-none absolute top-24 right-10 h-64 w-64 rounded-full bg-cyan-500/15 blur-[120px]" />
+
+      {/* Cabeçalho do Estúdio */}
+      <div className="relative mb-7 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-purple-500/20 bg-[#0B0C16]/90 p-5 backdrop-blur-xl">
+        <div className="space-y-1">
+          <div className="inline-flex items-center gap-2 rounded-full border border-cyan-400/25 bg-cyan-950/30 px-3 py-1 text-[11px] font-medium text-cyan-200">
+            <Shield className="h-3.5 w-3.5 text-cyan-400" />
+            <span>Sandbox Isolada • React + HTML/CSS/JS</span>
+          </div>
+          <h1 className="flex items-center gap-2.5 text-2xl font-extrabold tracking-tight text-white sm:text-3xl">
             <Code2 className="h-7 w-7 text-purple-400" />
-            <span>MALAM AI Website Builder</span>
+            <span>
+              MALAM <span className="gradient-text">Web Studio</span>
+            </span>
           </h1>
-          <p className="mt-1 text-sm text-slate-400">
-            Gera projetos React, HTML, CSS e JS com pré-visualização isolada em sandbox.
+          <p className="text-xs text-slate-400 sm:text-sm">
+            Descreve o conceito, ajusta a paleta e itera com IA com pré-visualização em tempo real.
           </p>
         </div>
 
         {project && (
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
               onClick={handleSaveProject}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white hover:border-purple-400"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-700/80 bg-slate-900/90 px-3.5 py-2 text-xs font-semibold text-slate-200 transition hover:border-purple-400/60 hover:text-white"
             >
               <Save className="h-4 w-4 text-purple-400" />
               <span>Guardar</span>
@@ -208,7 +233,7 @@ export default function WebsiteBuilder() {
             <button
               type="button"
               onClick={handleExportZip}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white hover:border-cyan-400"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-700/80 bg-slate-900/90 px-3.5 py-2 text-xs font-semibold text-slate-200 transition hover:border-cyan-400/60 hover:text-white"
             >
               <Download className="h-4 w-4 text-cyan-400" />
               <span>Exportar ZIP</span>
@@ -216,7 +241,7 @@ export default function WebsiteBuilder() {
             <button
               type="button"
               onClick={handlePublish}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-purple-600 to-cyan-600 px-4 py-2 text-xs font-semibold text-white hover:opacity-90"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-purple-600 via-indigo-600 to-cyan-500 px-4 py-2 text-xs font-semibold text-white shadow-lg shadow-purple-600/25 transition hover:opacity-95"
             >
               <Globe className="h-4 w-4" />
               <span>Publicar</span>
@@ -225,17 +250,29 @@ export default function WebsiteBuilder() {
         )}
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-12">
-        <div className="space-y-6 lg:col-span-4">
-          <form onSubmit={handleCreate} className="glass-card space-y-4 rounded-2xl p-5">
-            <h2 className="text-sm font-bold text-white">1. Gerar Novo Website</h2>
+      <div className="relative grid gap-6 lg:grid-cols-12">
+        {/* Painel Esquerdo: Controles e Prompt */}
+        <div className="space-y-5 lg:col-span-4">
+          <form
+            onSubmit={handleCreate}
+            className="glass-card space-y-4 rounded-2xl p-5 shadow-xl shadow-black/30"
+          >
+            <div className="flex items-center justify-between border-b border-slate-800/80 pb-3">
+              <span className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-purple-300">
+                <Layers className="h-4 w-4 text-cyan-400" />
+                Novo Projeto
+              </span>
+              <span className="text-[11px] text-slate-500">Passo 1</span>
+            </div>
 
             <div>
-              <label className="mb-1 block text-xs text-slate-300">Modelo base</label>
+              <label className="mb-1.5 block text-xs font-medium text-slate-300">
+                Modelo base
+              </label>
               <select
                 value={template}
                 onChange={(e) => setTemplate(e.target.value)}
-                className="w-full rounded-xl border border-slate-700 bg-slate-900 p-2.5 text-sm text-white"
+                className="w-full rounded-xl border border-slate-700/90 bg-slate-950/80 px-3 py-2.5 text-sm text-white outline-none transition focus:border-cyan-400"
               >
                 {TEMPLATES.map((t) => (
                   <option key={t} value={t}>
@@ -246,109 +283,144 @@ export default function WebsiteBuilder() {
             </div>
 
             <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="mb-1 block text-xs text-slate-300">Cor Primária</label>
-                <input
-                  type="color"
-                  value={primaryColor}
-                  onChange={(e) => setPrimaryColor(e.target.value)}
-                  className="h-10 w-full cursor-pointer rounded-lg border border-slate-700 bg-slate-900 p-1"
-                />
+              <div className="rounded-xl border border-slate-800/90 bg-slate-950/60 p-2.5">
+                <label className="mb-1.5 flex items-center gap-1.5 text-[11px] font-medium text-slate-300">
+                  <Palette className="h-3.5 w-3.5 text-purple-400" />
+                  <span>Cor Primária</span>
+                </label>
+                <div className="flex items-center gap-2">
+                  <input
+                    type="color"
+                    value={primaryColor}
+                    onChange={(e) => setPrimaryColor(e.target.value)}
+                    className="h-8 w-10 shrink-0 cursor-pointer rounded-lg border border-slate-700 bg-transparent p-0.5"
+                  />
+                  <span className="font-mono text-xs uppercase text-slate-400">
+                    {primaryColor}
+                  </span>
+                </div>
               </div>
-              <div>
-                <label className="mb-1 block text-xs text-slate-300">Cor Destaque</label>
-                <input
-                  type="color"
-                  value={accentColor}
-                  onChange={(e) => setAccentColor(e.target.value)}
-                  className="h-10 w-full cursor-pointer rounded-lg border border-slate-700 bg-slate-900 p-1"
-                />
+
+              <div className="rounded-xl border border-slate-800/90 bg-slate-950/60 p-2.5">
+                <label className="mb-1.5 flex items-center gap-1.5 text-[11px] font-medium text-slate-300">
+                  <Palette className="h-3.5 w-3.5 text-cyan-400" />
+                  <span>Cor Destaque</span>
+                </label>
+                <div className="flex items-center gap-2">
+                  <input
+                    type="color"
+                    value={accentColor}
+                    onChange={(e) => setAccentColor(e.target.value)}
+                    className="h-8 w-10 shrink-0 cursor-pointer rounded-lg border border-slate-700 bg-transparent p-0.5"
+                  />
+                  <span className="font-mono text-xs uppercase text-slate-400">
+                    {accentColor}
+                  </span>
+                </div>
               </div>
             </div>
 
             <div>
-              <label className="mb-1 block text-xs text-slate-300">Descrição do site</label>
+              <label className="mb-1.5 block text-xs font-medium text-slate-300">
+                Descrição do website
+              </label>
               <textarea
                 rows={4}
                 required
                 value={prompt}
                 onChange={(e) => setPrompt(e.target.value)}
                 placeholder="Ex: Website para uma clínica dentária moderna em Lisboa com marcação de consultas e secção de equipa..."
-                className="w-full rounded-xl border border-slate-700 bg-slate-900/80 p-3 text-sm text-white outline-none focus:border-purple-500"
+                className="w-full rounded-xl border border-slate-700/90 bg-slate-950/80 p-3.5 text-sm text-white placeholder-slate-500 outline-none transition focus:border-purple-500"
               />
             </div>
 
             <button
               type="submit"
               disabled={loading || !prompt.trim()}
-              className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-purple-600 to-cyan-600 py-2.5 text-sm font-semibold text-white disabled:opacity-50"
+              className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-purple-600 via-indigo-600 to-cyan-500 py-3 text-sm font-semibold text-white shadow-lg shadow-purple-600/25 transition hover:opacity-95 disabled:cursor-not-allowed disabled:opacity-50"
             >
-              {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
+              {loading ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <Sparkles className="h-4 w-4" />
+              )}
               <span>{loading ? 'A construir...' : 'Gerar Website'}</span>
             </button>
           </form>
 
           {project && (
-            <form onSubmit={handleEditWithAI} className="glass-card space-y-3 rounded-2xl p-5">
-              <h2 className="flex items-center gap-1.5 text-sm font-bold text-white">
-                <Wand2 className="h-4 w-4 text-cyan-400" />
-                <span>2. Editar Projeto com IA</span>
-              </h2>
+            <form
+              onSubmit={handleEditWithAI}
+              className="glass-card space-y-3 rounded-2xl border border-cyan-500/25 p-5 shadow-xl shadow-black/30"
+            >
+              <div className="flex items-center justify-between border-b border-slate-800/80 pb-2.5">
+                <h2 className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-cyan-300">
+                  <Wand2 className="h-4 w-4 text-cyan-400" />
+                  <span>Iterar com IA</span>
+                </h2>
+                <span className="rounded-md bg-cyan-950/60 px-2 py-0.5 text-[10px] text-cyan-300">
+                  Preserva estrutura
+                </span>
+              </div>
+
               <textarea
                 rows={3}
                 value={editPrompt}
                 onChange={(e) => setEditPrompt(e.target.value)}
                 placeholder="Ex: Adiciona uma secção de testemunhos e altera o botão principal para 'Começar Agora'..."
-                className="w-full rounded-xl border border-slate-700 bg-slate-900/80 p-3 text-sm text-white outline-none focus:border-cyan-400"
+                className="w-full rounded-xl border border-slate-700/90 bg-slate-950/80 p-3 text-sm text-white placeholder-slate-500 outline-none transition focus:border-cyan-400"
               />
               <button
                 type="submit"
                 disabled={loading || !editPrompt.trim()}
-                className="w-full rounded-xl border border-cyan-500/40 bg-cyan-950/40 py-2.5 text-xs font-semibold text-cyan-200 hover:bg-cyan-900/40 disabled:opacity-50"
+                className="w-full rounded-xl border border-cyan-500/40 bg-cyan-950/40 py-2.5 text-xs font-semibold text-cyan-200 transition hover:bg-cyan-900/50 disabled:cursor-not-allowed disabled:opacity-50"
               >
-                Aplicar Alteração (Preserva Projeto)
+                Aplicar Alteração
               </button>
             </form>
           )}
 
           {status && (
-            <div className="rounded-xl border border-emerald-500/40 bg-emerald-950/30 p-3 text-xs text-emerald-200">
+            <div className="rounded-xl border border-emerald-500/40 bg-emerald-950/35 p-3.5 text-xs leading-relaxed text-emerald-200">
               {status}
             </div>
           )}
+
           {publishedUrl && (
             <a
               href={publishedUrl}
               target="_blank"
               rel="noreferrer"
-              className="flex items-center justify-between rounded-xl border border-cyan-500/40 bg-cyan-950/40 p-3 text-xs text-cyan-200 hover:underline"
+              className="flex items-center justify-between gap-2 rounded-xl border border-cyan-500/40 bg-cyan-950/40 p-3.5 text-xs font-medium text-cyan-200 transition hover:bg-cyan-950/60"
             >
               <span className="truncate">{publishedUrl}</span>
-              <ExternalLink className="h-4 w-4 shrink-0" />
+              <ExternalLink className="h-4 w-4 shrink-0 text-cyan-300" />
             </a>
           )}
+
           {error && (
-            <div className="rounded-xl border border-red-500/40 bg-red-950/40 p-3 text-xs text-red-200">
+            <div className="rounded-xl border border-red-500/40 bg-red-950/40 p-3.5 text-xs leading-relaxed text-red-200">
               {error}
             </div>
           )}
         </div>
 
-        <div className="glass-card flex min-h-[600px] flex-col overflow-hidden rounded-2xl lg:col-span-8">
-          <div className="flex items-center justify-between border-b border-slate-800 px-4 py-2.5">
-            <div className="flex gap-2">
+        {/* Painel Direito: Viewport / Código */}
+        <div className="glass-card flex min-h-[620px] flex-col overflow-hidden rounded-2xl shadow-2xl shadow-black/40 lg:col-span-8">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800/90 bg-slate-950/70 px-4 py-3">
+            <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-slate-800 bg-slate-900/80 p-1">
               {[
-                { id: 'preview', label: 'Pré-visualização Isolada' },
-                { id: 'react', label: 'Código React (App.jsx)' },
+                { id: 'preview', label: 'Pré-visualização' },
+                { id: 'react', label: 'React (App.jsx)' },
                 { id: 'html', label: 'HTML / CSS / JS' },
               ].map((item) => (
                 <button
                   key={item.id}
                   type="button"
                   onClick={() => setTab(item.id)}
-                  className={`rounded-lg px-3 py-1.5 text-xs font-medium ${
+                  className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
                     tab === item.id
-                      ? 'bg-purple-600 text-white'
+                      ? 'bg-gradient-to-r from-purple-600 to-cyan-600 text-white shadow'
                       : 'text-slate-400 hover:text-white'
                   }`}
                 >
@@ -356,27 +428,63 @@ export default function WebsiteBuilder() {
                 </button>
               ))}
             </div>
-            {project && <span className="text-xs text-slate-400">{project.title}</span>}
+
+            <div className="flex items-center gap-2.5">
+              {project && (
+                <>
+                  <span className="hidden text-xs font-medium text-slate-400 sm:inline">
+                    {project.title}
+                  </span>
+                  {tab !== 'preview' && (
+                    <button
+                      type="button"
+                      onClick={handleCopyActiveCode}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-xs font-medium text-slate-200 transition hover:border-cyan-400"
+                    >
+                      {copiedCode ? (
+                        <>
+                          <Check className="h-3.5 w-3.5 text-emerald-400" />
+                          <span className="text-emerald-300">Copiado</span>
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="h-3.5 w-3.5 text-cyan-400" />
+                          <span>Copiar</span>
+                        </>
+                      )}
+                    </button>
+                  )}
+                </>
+              )}
+            </div>
           </div>
 
-          <div className="flex-1 bg-[#080912]">
+          <div className="relative flex-1 bg-[#070811]">
             {!project ? (
-              <div className="flex h-full items-center justify-center p-8 text-center text-sm text-slate-500">
-                Descreve o teu website à esquerda para ver a pré-visualização em tempo real aqui.
+              <div className="flex h-full min-h-[560px] flex-col items-center justify-center p-8 text-center">
+                <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl border border-purple-500/25 bg-purple-950/30 text-purple-300">
+                  <Code2 className="h-7 w-7" />
+                </div>
+                <p className="text-sm font-medium text-slate-300">
+                  Nenhum website gerado ainda
+                </p>
+                <p className="mt-1 max-w-md text-xs text-slate-500">
+                  Preenche o formulário à esquerda e clica em <strong className="text-slate-300">Gerar Website</strong> para ver o resultado ao vivo e inspecionar o código.
+                </p>
               </div>
             ) : tab === 'preview' ? (
               <iframe
                 title="Pré-visualização Segura MALAM AI"
                 sandbox="allow-scripts"
                 srcDoc={srcDoc}
-                className="h-full min-h-[560px] w-full bg-white"
+                className="h-full min-h-[570px] w-full bg-white"
               />
             ) : tab === 'react' ? (
-              <pre className="h-[560px] overflow-auto p-4 text-xs text-cyan-200">
+              <pre className="h-[570px] overflow-auto p-5 font-mono text-xs leading-relaxed text-cyan-200">
                 <code>{project.reactApp}</code>
               </pre>
             ) : (
-              <pre className="h-[560px] overflow-auto p-4 text-xs text-purple-200">
+              <pre className="h-[570px] overflow-auto p-5 font-mono text-xs leading-relaxed text-purple-200">
                 <code>{srcDoc}</code>
               </pre>
             )}
