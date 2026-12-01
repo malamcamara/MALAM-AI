@@ -37,17 +37,32 @@ function normalizeImageSource(value) {
   let candidate = value.trim();
   if (!candidate) return '';
 
-  // Se vier formatado como Markdown [label](https://...)
-  const mdMatch = candidate.match(/^\[[^\]]*]\((https?:\/\/[^\s)]+)\)$/i);
+  // Extrai URL de formato Markdown [texto](https://...)
+  const mdMatch = candidate.match(/\]\((https?:\/\/[^)\s"']+)\)/i);
   if (mdMatch?.[1]) {
     candidate = mdMatch[1].trim();
+  } else {
+    // Fallback para extrair o primeiro URL http(s) presente na string
+    const urlMatch = candidate.match(/https?:\/\/[^\s)\]"']+/i);
+    if (urlMatch?.[0]) {
+      candidate = urlMatch[0].trim();
+    }
   }
 
-  const isValid =
-    /^data:image\/(png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=]+$/i.test(candidate) ||
-    /^https?:\/\/\S+$/i.test(candidate);
+  if (/^data:image\/(png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=\s]+$/i.test(candidate)) {
+    return candidate.replace(/\s+/g, '');
+  }
 
-  return isValid ? candidate : '';
+  try {
+    const parsed = new URL(candidate);
+    if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+      return parsed.toString();
+    }
+  } catch {
+    return '';
+  }
+
+  return '';
 }
 
 export default function ImageGenerator() {
