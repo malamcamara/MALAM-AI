@@ -7,6 +7,7 @@ import { GoogleGenAI } from '@google/genai';
 const app = express();
 const PORT = process.env.PORT || 3001;
 const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-2.5-flash';
+const CF_FLUX_MODEL = '@cf/black-forest-labs/flux-1-schnell';
 
 const allowedOrigins = (process.env.CLIENT_ORIGIN || '')
   .split(',')
@@ -41,6 +42,76 @@ function getGeminiClient() {
     throw new Error('GEMINI_API_KEY não está configurada no servidor.');
   }
   return new GoogleGenAI({ apiKey });
+}
+
+function getDimensionsFromRatio(aspectRatio) {
+  switch (aspectRatio) {
+    case '16:9':
+      return { width: 1280, height: 720 };
+    case '9:16':
+      return { width: 720, height: 1280 };
+    case '1:1':
+    default:
+      return { width: 1024, height: 1024 };
+  }
+}
+
+async function generateWithCloudflareFlux(prompt, aspectRatio) {
+  const accountId = process.env.CLOUDFLARE_ACCOUNT_ID?.trim();
+  const apiToken = process.env.CLOUDFLARE_API_TOKEN?.trim();
+
+  if (!accountId || !apiToken) {
+    return null;
+  }
+
+  const { width, height } = getDimensionsFromRatio(aspectRatio);
+  const endpoint = `https://api.cloudflare.com/client/v4/accounts/${accountId}/ai/run/${CF_FLUX_MODEL}`;
+
+  const cfResponse = await fetch(endpoint, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${apiToken}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      prompt,
+      width,
+      height,
+      num_steps: 4,
+    }),
+  });
+
+  if (!cfResponse.ok) {
+    const errText = await cfResponse.text();
+    throw new Error(`Cloudflare Flux falhou (${cfResponse.status}): ${errText}`);
+  }
+
+  const contentType = cfResponse.headers.get('content-type') || '';
+
+  if (contentType.includes('application/json')) {
+    const jsonData = await cfResponse.json();
+    const base64Image =
+      jsonData?.result?.image || jsonData?.image || jsonData?.result?.base64;
+
+    if (!base64Image) {
+      throw new Error('A Cloudflare não devolveu dados de imagem.');
+    }
+
+    if (String(base64Image).startsWith('data:image/')) {
+      return String(base64Image);
+    }
+
+    return `data:image/png;base64,${base64Image}`;
+  }
+
+  const arrayBuffer = await cfResponse.arrayBuffer();
+  const base64 = Buffer.from(arrayBuffer).toString('base64');
+  if (!base64) {
+    throw new Error('A imagem binária devolvida pela Cloudflare está vazia.');
+  }
+
+  const mimeType = contentType.startsWith('image/') ? contentType : 'image/png';
+  return `data:${mimeType};base64,${base64}`;
 }
 
 function handleAiError(res, err) {
@@ -171,21 +242,32 @@ app.post('/api/transcribe', aiLimiter, async (req, res) => {
   }
 });
 
-// 3. GERADOR / PESQUISA DE IMAGENS
+// 3. GERADOR DE IMAGENS (CLOUDFLARE FLUX-1-SCHNELL / GEMINI IMAGEN)
 app.post('/api/generate-image', aiLimiter, async (req, res) => {
   try {
     const { prompt, style = 'realista', aspectRatio = '1:1' } = req.body || {};
     const imagePrompt = String(prompt || '').trim();
     if (imagePrompt.length < 3) {
-      return res.status(400).json({ error: 'Escreve uma descrição com pelo menos 3 caracteres.' });
+      return res
+        .status(400)
+        .json({ error: 'Escreve uma descrição com pelo menos 3 caracteres.' });
     }
 
-    const gemini = getGeminiClient();
     const enhancedPrompt = `${imagePrompt}, estilo ${style}, proporção ${aspectRatio}, alta qualidade, detalhe nítido`;
 
-    try {
+    // 1. Tenta gerar via Cloudflare Workers AI (flux-1-schnell)
+    if (process.env.CLOUDFLARE_ACCOUNT_ID && process.env.CLOUDFLARE_API_TOKEN) {
+      const cfImageDataUrl = await generateWithCloudflareFlux(enhancedPrompt, aspectRatio);
+      if (cfImageDataUrl) {
+        return res.json({ imageDataUrl: cfImageDataUrl });
+      }
+    }
+
+    // 2. Alternativa via Gemini Imagen caso exista GEMINI_API_KEY e GEMINI_IMAGE_MODEL
+    if (process.env.GEMINI_API_KEY && process.env.GEMINI_IMAGE_MODEL) {
+      const gemini = getGeminiClient();
       const imgResponse = await gemini.models.generateImages({
-        model: process.env.GEMINI_IMAGE_MODEL || 'imagen-3.0-generate-002',
+        model: process.env.GEMINI_IMAGE_MODEL,
         prompt: enhancedPrompt,
         config: {
           numberOfImages: 1,
@@ -200,29 +282,15 @@ app.post('/api/generate-image', aiLimiter, async (req, res) => {
           imageDataUrl: `data:image/jpeg;base64,${base64Bytes}`,
         });
       }
-    } catch {
-      // Fallback para imagem placeholder caso o modelo de imagem não esteja disponível na chave
     }
 
-    const seed = encodeURIComponent(`${imagePrompt}-${style}`);
-    const fallbackUrl = `[https://picsum.photos/seed/$](https://picsum.photos/seed/$){seed}/900/900`;
-
-    return res.json({ imageUrl: fallbackUrl });
+    return res.status(503).json({
+      error:
+        'Nenhum modelo de geração de imagem está configurado no servidor. Verifica CLOUDFLARE_ACCOUNT_ID e CLOUDFLARE_API_TOKEN.',
+    });
   } catch (err) {
     return handleAiError(res, err);
   }
-});
-
-app.get('/api/search-image', aiLimiter, async (req, res) => {
-  const query = String(req.query?.q || '').trim();
-  if (!query) {
-    return res.status(400).json({ error: 'Indica um termo de pesquisa.' });
-  }
-
-  return res.json({
-    query,
-    imageUrl: `[https://picsum.photos/seed/$](https://picsum.photos/seed/$){encodeURIComponent(query)}/1024/768`,
-  });
 });
 
 // 4. FERRAMENTAS DE TEXTO
