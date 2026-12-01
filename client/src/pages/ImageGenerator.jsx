@@ -20,9 +20,9 @@ const STYLES = [
 ];
 
 const ASPECT_RATIOS = [
-  { label: '1:1 Quadrado', value: '1:1', w: 900, h: 900 },
-  { label: '16:9 Panorâmico', value: '16:9', w: 1280, h: 720 },
-  { label: '9:16 Vertical', value: '9:16', w: 720, h: 1280 },
+  { label: '1:1 Quadrado', value: '1:1' },
+  { label: '16:9 Panorâmico', value: '16:9' },
+  { label: '9:16 Vertical', value: '9:16' },
 ];
 
 const QUICK_IDEAS = [
@@ -30,54 +30,6 @@ const QUICK_IDEAS = [
   'Estação espacial orbital com iluminação roxa e ciano, detalhe ultra nítido',
   'Retrato estilizado de arquiteta cibernética num estúdio moderno com luz volumétrica',
 ];
-
-function createImage(promptText, styleText, ratioValue) {
-  const ratio = ASPECT_RATIOS.find((r) => r.value === ratioValue) || ASPECT_RATIOS[0];
-  const canvas = document.createElement('canvas');
-  canvas.width = ratio.w;
-  canvas.height = ratio.h;
-  const ctx = canvas.getContext('2d');
-  if (!ctx) return '';
-
-  ctx.fillStyle = '#090d16';
-  ctx.fillRect(0, 0, ratio.w, ratio.h);
-
-  const minSide = Math.min(ratio.w, ratio.h);
-  const pad = Math.round(minSide * 0.05);
-  ctx.strokeStyle = '#334155';
-  ctx.lineWidth = 2;
-  ctx.strokeRect(pad, pad, ratio.w - pad * 2, ratio.h - pad * 2);
-
-  if (String(promptText).toLowerCase().includes('banana')) {
-    ctx.save();
-    ctx.translate(ratio.w * 0.5, ratio.h * 0.45);
-    const s = minSide / 320;
-    ctx.scale(s, s);
-    ctx.fillStyle = '#facc15';
-    ctx.strokeStyle = '#854d0e';
-    ctx.lineWidth = 4;
-    ctx.beginPath();
-    ctx.moveTo(-110, -45);
-    ctx.bezierCurveTo(-50, -90, 55, -75, 115, 25);
-    ctx.bezierCurveTo(120, 40, 112, 55, 98, 55);
-    ctx.bezierCurveTo(35, 12, -45, 2, -105, -22);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-    ctx.restore();
-  }
-
-  ctx.fillStyle = '#e2e8f0';
-  ctx.font = `600 ${Math.max(18, Math.round(minSide * 0.026))}px sans-serif`;
-  ctx.textAlign = 'center';
-  ctx.fillText(promptText, ratio.w * 0.5, ratio.h * 0.78);
-
-  ctx.fillStyle = '#94a3b8';
-  ctx.font = `400 ${Math.max(14, Math.round(minSide * 0.018))}px sans-serif`;
-  ctx.fillText(`${styleText} • ${ratioValue}`, ratio.w * 0.5, ratio.h * 0.84);
-
-  return canvas.toDataURL('image/png');
-}
 
 export default function ImageGenerator() {
   const [prompt, setPrompt] = useState('');
@@ -99,8 +51,7 @@ export default function ImageGenerator() {
 
     setLoading(true);
     setError('');
-
-    const fallback = createImage(cleanPrompt, style, aspectRatio);
+    setCurrentImage(null);
 
     try {
       const data = await api.generateImage({
@@ -109,22 +60,20 @@ export default function ImageGenerator() {
         aspectRatio,
       });
 
-      const src = data?.imageDataUrl || data?.imageUrl || data?.url || fallback;
+      const src = data?.imageDataUrl || data?.imageUrl || data?.url || '';
+      if (!src) {
+        setError('Não foi possível gerar a imagem.');
+        return;
+      }
+
       setCurrentImage({
         prompt: cleanPrompt,
         style,
         aspectRatio,
         src,
-        fallback,
       });
-    } catch {
-      setCurrentImage({
-        prompt: cleanPrompt,
-        style,
-        aspectRatio,
-        src: fallback,
-        fallback,
-      });
+    } catch (err) {
+      setError(err?.message || 'Não foi possível gerar a imagem.');
     } finally {
       setLoading(false);
     }
@@ -258,9 +207,8 @@ export default function ImageGenerator() {
                 src={currentImage.src}
                 alt={currentImage.prompt || 'Imagem gerada'}
                 onError={() => {
-                  if (currentImage.fallback && currentImage.src !== currentImage.fallback) {
-                    setCurrentImage((prev) => ({ ...prev, src: prev.fallback }));
-                  }
+                  setCurrentImage(null);
+                  setError('Não foi possível gerar a imagem.');
                 }}
                 className="max-h-[460px] w-auto max-w-full rounded-xl object-contain"
               />
