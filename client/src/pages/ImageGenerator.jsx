@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Check,
   Copy,
@@ -19,9 +19,9 @@ const STYLES = [
 ];
 
 const ASPECT_RATIOS = [
-  { label: '1:1 Quadrado', value: '1:1', width: 900, height: 900 },
-  { label: '16:9 Panorâmico', value: '16:9', width: 1280, height: 720 },
-  { label: '9:16 Vertical', value: '9:16', width: 720, height: 1280 },
+  { label: '1:1 Quadrado', value: '1:1' },
+  { label: '16:9 Panorâmico', value: '16:9' },
+  { label: '9:16 Vertical', value: '9:16' },
 ];
 
 const QUICK_IDEAS = [
@@ -30,42 +30,13 @@ const QUICK_IDEAS = [
   'Retrato estilizado de arquiteta cibernética num estúdio moderno com luz volumétrica',
 ];
 
-function buildFallbackSvg(promptText, style, aspectRatio) {
-  const ratio = ASPECT_RATIOS.find((r) => r.value === aspectRatio) || ASPECT_RATIOS[0];
-  const safePrompt = String(promptText || 'MALAM AI')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .slice(0, 70);
-  const safeStyle = String(style || 'Cyberpunk')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;');
-
-  const svg = `
-    <svg xmlns="http://www.w3.org/2000/svg" width="${ratio.width}" height="${ratio.height}" viewBox="0 0 ${ratio.width} ${ratio.height}">
-      <defs>
-        <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
-          <stop offset="0%" stop-color="#090916" />
-          <stop offset="50%" stop-color="#1c1138" />
-          <stop offset="100%" stop-color="#082f49" />
-        </linearGradient>
-        <linearGradient id="neon" x1="0%" y1="0%" x2="100%" y2="0%">
-          <stop offset="0%" stop-color="#a855f7" />
-          <stop offset="100%" stop-color="#22d3ee" />
-        </linearGradient>
-      </defs>
-      <rect width="100%" height="100%" fill="url(#bg)" />
-      <circle cx="${Math.round(ratio.width * 0.25)}" cy="${Math.round(ratio.height * 0.25)}" r="180" fill="#7c3aed" opacity="0.18" />
-      <circle cx="${Math.round(ratio.width * 0.78)}" cy="${Math.round(ratio.height * 0.72)}" r="220" fill="#06b6d4" opacity="0.16" />
-      <rect x="48" y="48" width="${ratio.width - 96}" height="${ratio.height - 96}" rx="28" fill="none" stroke="url(#neon)" stroke-width="2" opacity="0.55" />
-      <text x="80" y="${Math.round(ratio.height * 0.45)}" fill="#67e8f9" font-family="sans-serif" font-size="26" font-weight="600">MALAM AI • ${safeStyle}</text>
-      <text x="80" y="${Math.round(ratio.height * 0.54)}" fill="#ffffff" font-family="sans-serif" font-size="38" font-weight="700">${safePrompt}</text>
-      <text x="80" y="${Math.round(ratio.height * 0.63)}" fill="#94a3b8" font-family="sans-serif" font-size="22">Pré-visualização de contingência (${aspectRatio})</text>
-    </svg>
-  `.trim();
-
-  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+function getExtensionFromMime(mimeType = '') {
+  const clean = String(mimeType).toLowerCase();
+  if (clean.includes('png')) return 'png';
+  if (clean.includes('webp')) return 'webp';
+  if (clean.includes('gif')) return 'gif';
+  if (clean.includes('svg')) return 'svg';
+  return 'jpg';
 }
 
 export default function ImageGenerator() {
@@ -77,9 +48,24 @@ export default function ImageGenerator() {
   const [downloading, setDownloading] = useState(false);
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState('');
+  const [imageLoadFailed, setImageLoadFailed] = useState(false);
 
   const [currentImage, setCurrentImage] = useState(null);
   const [recentCreations, setRecentCreations] = useState([]);
+
+  const requestIdRef = useRef(0);
+  const copyTimerRef = useRef(null);
+  const revokeTimerRef = useRef(null);
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      clearTimeout(copyTimerRef.current);
+      clearTimeout(revokeTimerRef.current);
+    };
+  }, []);
 
   async function handleGenerate(e) {
     if (e) e.preventDefault();
@@ -90,8 +76,10 @@ export default function ImageGenerator() {
       return;
     }
 
+    const reqId = ++requestIdRef.current;
     setLoading(true);
     setError('');
+    setImageLoadFailed(false);
 
     try {
       const data = await api.generateImage({
@@ -100,11 +88,12 @@ export default function ImageGenerator() {
         aspectRatio,
       });
 
-      const resolvedSrc =
-        data?.imageDataUrl ||
-        data?.imageUrl ||
-        data?.url ||
-        buildFallbackSvg(cleanPrompt, style, aspectRatio);
+      if (!mountedRef.current || reqId !== requestIdRef.current) return;
+
+      const resolvedSrc = data?.imageDataUrl || data?.imageUrl || data?.url || '';
+      if (!resolvedSrc) {
+        throw new Error('O servidor não devolveu nenhuma imagem.');
+      }
 
       const creation = {
         id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
@@ -112,82 +101,100 @@ export default function ImageGenerator() {
         style,
         aspectRatio,
         src: resolvedSrc,
-        fallbackSrc: buildFallbackSvg(cleanPrompt, style, aspectRatio),
       };
 
       setCurrentImage(creation);
-      setRecentCreations((prev) => [creation, ...prev.filter((item) => item.id !== creation.id)].slice(0, 8));
+      setRecentCreations((prev) =>
+        [creation, ...prev.filter((item) => item.src !== creation.src)].slice(0, 8)
+      );
     } catch (err) {
-      const fallbackSrc = buildFallbackSvg(cleanPrompt, style, aspectRatio);
-      const creation = {
-        id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-        prompt: cleanPrompt,
-        style,
-        aspectRatio,
-        src: fallbackSrc,
-        fallbackSrc,
-      };
-      setCurrentImage(creation);
-      setError(err?.message || 'Não foi possível gerar a imagem na API; a mostrar pré-visualização local.');
+      if (!mountedRef.current || reqId !== requestIdRef.current) return;
+      setError(err?.message || 'Erro ao gerar imagem.');
     } finally {
-      setLoading(false);
-    }
-  }
-
-  function handleImageError() {
-    if (!currentImage) return;
-    if (currentImage.src !== currentImage.fallbackSrc) {
-      setCurrentImage((prev) => (prev ? { ...prev, src: prev.fallbackSrc } : prev));
+      if (mountedRef.current && reqId === requestIdRef.current) {
+        setLoading(false);
+      }
     }
   }
 
   async function handleCopyPrompt() {
     const textToCopy = currentImage?.prompt || prompt.trim();
     if (!textToCopy) return;
+
     try {
       await navigator.clipboard.writeText(textToCopy);
+      if (!mountedRef.current) return;
       setCopied(true);
-      setTimeout(() => setCopied(false), 1800);
+      clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = setTimeout(() => {
+        if (mountedRef.current) setCopied(false);
+      }, 1800);
     } catch {
-      setError('Não foi possível copiar o prompt.');
+      if (mountedRef.current) {
+        setError('Não foi possível copiar o prompt.');
+      }
     }
   }
 
   async function handleDownload() {
-    if (!currentImage?.src) return;
+    if (!currentImage?.src || downloading) return;
     setDownloading(true);
     setError('');
+
     try {
-      const response = await fetch(currentImage.src);
-      const blob = await response.blob();
-      const objectUrl = URL.createObjectURL(blob);
-      const ext = blob.type.includes('svg') ? 'svg' : blob.type.includes('png') ? 'png' : 'jpg';
+      let href = currentImage.src;
+      let objectUrl = null;
+      let ext = 'jpg';
+
+      if (href.startsWith('data:')) {
+        const mimeMatch = href.match(/^data:image\/([a-zA-Z0-9+.-]+);/);
+        if (mimeMatch?.[1]) {
+          ext = getExtensionFromMime(mimeMatch[1]);
+        }
+      } else {
+        const response = await fetch(href, { mode: 'cors' });
+        if (!response.ok) {
+          throw new Error('Falha ao obter o ficheiro da imagem.');
+        }
+        const blob = await response.blob();
+        ext = getExtensionFromMime(blob.type);
+        objectUrl = URL.createObjectURL(blob);
+        href = objectUrl;
+      }
+
       const link = document.createElement('a');
-      link.href = objectUrl;
+      link.href = href;
       link.download = `malam-ai-${Date.now()}.${ext}`;
       document.body.appendChild(link);
       link.click();
       link.remove();
-      setTimeout(() => URL.revokeObjectURL(objectUrl), 2000);
+
+      if (objectUrl) {
+        clearTimeout(revokeTimerRef.current);
+        revokeTimerRef.current = setTimeout(() => {
+          URL.revokeObjectURL(objectUrl);
+        }, 10000);
+      }
     } catch {
-      const link = document.createElement('a');
-      link.href = currentImage.src;
-      link.target = '_blank';
-      link.rel = 'noopener noreferrer';
-      link.download = `malam-ai-${Date.now()}.jpg`;
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
+      window.open(currentImage.src, '_blank', 'noopener,noreferrer');
+      if (mountedRef.current) {
+        setError('A transferência direta foi bloqueada pelo servidor; a imagem foi aberta num novo separador.');
+      }
     } finally {
-      setDownloading(false);
+      if (mountedRef.current) {
+        setDownloading(false);
+      }
     }
   }
 
   function handleSelectRecent(item) {
+    requestIdRef.current += 1;
+    setLoading(false);
     setPrompt(item.prompt);
     setStyle(item.style);
     setAspectRatio(item.aspectRatio);
     setCurrentImage(item);
+    setImageLoadFailed(false);
     setError('');
   }
 
@@ -283,7 +290,10 @@ export default function ImageGenerator() {
                 <button
                   key={idea}
                   type="button"
-                  onClick={() => setPrompt(idea)}
+                  onClick={() => {
+                    setPrompt(idea);
+                    setError('');
+                  }}
                   className="w-full rounded-xl border border-slate-800/90 bg-slate-900/60 p-2.5 text-left text-xs text-slate-300 transition hover:border-cyan-500/50 hover:bg-slate-900 hover:text-white"
                 >
                   {idea}
@@ -327,11 +337,15 @@ export default function ImageGenerator() {
                   Estilo {style} • Formato {aspectRatio}
                 </p>
               </div>
-            ) : currentImage?.src ? (
+            ) : currentImage?.src && !imageLoadFailed ? (
               <img
                 src={currentImage.src}
                 alt={currentImage.prompt || 'Imagem gerada por IA'}
-                onError={handleImageError}
+                onLoad={() => setImageLoadFailed(false)}
+                onError={() => {
+                  setImageLoadFailed(true);
+                  setError('A imagem não conseguiu carregar no navegador. Tenta gerar novamente.');
+                }}
                 className="max-h-[540px] w-auto max-w-full rounded-xl object-contain shadow-2xl"
               />
             ) : (
@@ -340,7 +354,9 @@ export default function ImageGenerator() {
                   <ImageIcon className="h-7 w-7" />
                 </div>
                 <p className="text-sm font-medium text-slate-200">
-                  A tua criação aparecerá aqui
+                  {imageLoadFailed
+                    ? 'Não foi possível carregar a imagem'
+                    : 'A tua criação aparecerá aqui'}
                 </p>
                 <p className="max-w-sm text-xs text-slate-400">
                   Escreve uma descrição ou escolhe uma ideia rápida e clica em <strong>Gerar Imagem</strong>.
@@ -371,7 +387,7 @@ export default function ImageGenerator() {
               <button
                 type="button"
                 onClick={handleDownload}
-                disabled={!currentImage?.src || downloading}
+                disabled={!currentImage?.src || imageLoadFailed || downloading}
                 className="inline-flex items-center gap-1.5 rounded-lg bg-gradient-to-r from-purple-600 to-cyan-600 px-3 py-1.5 text-xs font-medium text-white transition hover:opacity-95 disabled:opacity-40"
               >
                 {downloading ? (
@@ -407,11 +423,6 @@ export default function ImageGenerator() {
                   <img
                     src={item.src}
                     alt={item.prompt}
-                    onError={(e) => {
-                      if (e.currentTarget.src !== item.fallbackSrc) {
-                        e.currentTarget.src = item.fallbackSrc;
-                      }
-                    }}
                     className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
                   />
                 </div>
